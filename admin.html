@@ -605,7 +605,7 @@
 
           <h2 style="font-size:17px; font-weight:800; color:#0f172a; margin:6px 0 2px;">1Tzo4r78gaFLMyGJOOBM7hTrmIZtEBopFOFlWWs1VQp4</h2>
 
-          <p style="font-size:12.5px; color:#475569; margin:0;">[2_교사승인명단] 탭에서 A열 체크박스로 30일 이용권을 즉시 승인합니다.</p>
+          <p style="font-size:12.5px; color:#475569; margin:0;">사이트 이용 승인은 이 관제탑에서 하고, 승인하면 한 학기(6개월, 180일) 이용할 수 있습니다. 이 시트는 신청 기록을 모아 보는 곳입니다.</p>
 
         </div>
 
@@ -696,6 +696,7 @@
               <input type="url" id="inputAdminGasUrl" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1; min-width:280px; padding:10px 14px; border-radius:8px; border:1.5px solid #86efac; font-size:13px; font-family:monospace;">
               <button type="button" id="btnSaveGasUrl" class="btn" style="background:#15803d; color:#fff; padding:10px 18px; font-weight:800; border:none; border-radius:8px; cursor:pointer;">연동 주소 저장</button>
               <button type="button" id="btnTestGasSend" class="btn secondary" style="background:#fff; color:#166534; border:1.5px solid #86efac; padding:10px 16px; font-weight:800; border-radius:8px; cursor:pointer;">시트로 테스트 행 즉시 전송 [연동 검증]</button>
+              <button type="button" id="btnSyncAllToGas" class="btn secondary" style="background:#fff; color:#1d4ed8; border:1.5px solid #93c5fd; padding:10px 16px; font-weight:800; border-radius:8px; cursor:pointer;">관제탑 명단 전체를 시트로 보내기</button>
             </div>
             <div id="gasStatusResult" style="font-size:12.5px; font-weight:700; color:#15803d; display:none; padding:8px 12px; background:#dcfce7; border-radius:6px; line-height:1.5;"></div>
           </div>
@@ -1469,6 +1470,29 @@
     document.getElementById('btnSaveGasUrl')?.addEventListener('click', saveGasConfig);
     document.getElementById('btnTestGasSend')?.addEventListener('click', testGasSend);
     document.getElementById('btnCopyLightGas')?.addEventListener('click', copyLightGasCode);
+    document.getElementById('btnSyncAllToGas')?.addEventListener('click', syncAllToGas);
+
+    // 관제탑(저장소)에 있는 신청자 전체를 관리자 시트로 한 번에 보내기
+    async function syncAllToGas() {
+      const n = (loadedApplicants || []).length;
+      if (!confirm('관제탑에 있는 신청자 ' + n + '명을 관리자 구글 시트로 보냅니다.\n이미 시트에 있는 이메일은 새로 추가하지 않고 내용만 맞춥니다.\n\n보낼까요?')) return;
+      showGasResult('시트로 명단 보내는 중...', true);
+      try {
+        const res = await adminFetch('/api/sheet-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'sync_all_to_gas' })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (d.success) {
+          showGasResult((d.count || 0) + '명을 시트로 보냈습니다. 관리자 시트의 [2_교사승인명단] 탭을 확인해 주세요.', true);
+        } else {
+          showGasResult('보내기 실패: ' + (d.error || ('서버 응답 ' + res.status)), false);
+        }
+      } catch (err) {
+        showGasResult('보내기 오류: ' + err.message, false);
+      }
+    }
     document.getElementById('btnCopyGasCode')?.addEventListener('click', copyFullGasCode);
 
 

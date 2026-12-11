@@ -2365,7 +2365,7 @@ function NEIS_BYTE(text) {
         if (store.isUnlocked()) {
           const daysLeft = store.getRemainingDays();
           const expiry = store.getGlobalExpiry();
-          if (confirm(`현재 교사 인증 상태입니다.\n• 로컬 인증 잔여: 약 ${daysLeft}일 (30일 주기)\n• 전체 서비스 이용 기한: ${expiry}\n\n로그아웃(보안 잠금)하시겠습니까?`)) {
+          if (confirm(`현재 교사 인증 상태입니다.\n• 로컬 인증 잔여: 약 ${daysLeft}일 (180일 주기)\n• 전체 서비스 이용 기한: ${expiry}\n\n로그아웃(보안 잠금)하시겠습니까?`)) {
             store.setUnlocked(false);
             updateAuthBadge();
             alert("보안 잠금이 적용되었습니다.");
@@ -2437,7 +2437,7 @@ function NEIS_BYTE(text) {
       badge.className = "auth-badge unlocked";
       icon.textContent = "🔓";
       label.textContent = `인증됨 (${days}일 남음)`;
-      badge.title = `교사 인증 완료 (30일 주기 재인증, 전체 만료: ${store.getGlobalExpiry()})`;
+      badge.title = `교사 인증 완료 (180일 주기 재인증, 전체 만료: ${store.getGlobalExpiry()})`;
     } else {
       badge.className = "auth-badge locked";
       icon.textContent = "🔒";

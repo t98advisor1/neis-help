@@ -898,7 +898,13 @@ export default async function handler(req, res) {
             list: currentApplicants
           })
         });
-        const gasData = await gasRes.json().catch(() => ({}));
+        const gasText = await gasRes.text();
+        const verdict = judgeGasResponse(gasRes.status, gasText);
+        if (!verdict.ok) {
+          return res.status(200).json({ success: false, error: verdict.reason });
+        }
+        let gasData = {};
+        try { gasData = JSON.parse(gasText); } catch (e) {}
         return res.status(200).json({
           success: true,
           message: `기존 대시보드에 등록되어 있던 총 ${currentApplicants.length}명의 교사 명단이 구글 시트로 성공적으로 일괄 전송되었습니다! 구글 시트의 [2_교사승인명단] 시트에서 확인하세요.`,
