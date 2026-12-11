@@ -1,3 +1,45 @@
+import { createHmac, timingSafeEqual } from 'crypto';
+
+// === 관리자 전용 기능 보호 ===
+// 아래 동작은 /api/verify-master 에서 받은 관리자 토큰(X-Admin-Token)이 있어야만 실행됩니다.
+const ADMIN_ONLY_ACTIONS = new Set([
+  'list_applicants', 'approve_teacher', 'reject_teacher', 'approve_all_teachers',
+  'get_gas_config', 'set_gas_config', 'test_gas_send', 'sync_all_to_gas',
+  'update_expiry', 'add_teacher'
+]);
+
+function getAdminTokenSecret() {
+  return String(
+    process.env.ADMIN_TOKEN_SECRET ||
+    process.env.MASTER_APPROVAL_PIN || process.env.MASTER_PIN || process.env.ADMIN_PIN || ''
+  ).trim();
+}
+
+function isValidAdminToken(token) {
+  const secret = getAdminTokenSecret();
+  if (!secret || !token) return false;
+  const parts = String(token).split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return false;
+  const exp = Number(parts[1]);
+  if (!Number.isFinite(exp) || exp < Date.now()) return false;
+  const expected = createHmac('sha256', secret).update(parts[0] + '.' + parts[1]).digest('hex');
+  const a = Buffer.from(parts[2]);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function requireAdmin(req, res, action, body) {
+  if (!ADMIN_ONLY_ACTIONS.has(action)) return true;
+  const token = req.headers['x-admin-token'] || (body && body.adminToken) || '';
+  if (isValidAdminToken(token)) return true;
+  res.status(401).json({
+    success: false,
+    error: '관리자 인증이 필요합니다. 관제탑에서 마스터 비밀번호로 다시 인증해 주세요.',
+    needAdminAuth: true
+  });
+  return false;
+}
+
 const ADMIN_EMAILS = [
   'indosupervisor0126@gmail.com',
   'admin@sch.hs.kr',
@@ -226,7 +268,7 @@ export default async function handler(req, res) {
 
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
 
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Token');
 
 
 
@@ -243,6 +285,8 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
 
     const action = String(req.query.action || 'ping');
+
+    if (!requireAdmin(req, res, action, null)) return;
 
 
 
@@ -446,6 +490,8 @@ export default async function handler(req, res) {
 
 
     const action = body.action || req.query.action || 'saveRecord';
+
+    if (!requireAdmin(req, res, action, body)) return;
 
 
 

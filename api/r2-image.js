@@ -61,7 +61,8 @@ module.exports = async function handler(req, res) {
   }
 
   // 2. 저장된 대입자료 이미지 불러오기 (비밀번호 0909 필수 검증)
-  if (providedPin !== requiredPin && providedPin !== (process.env.MASTER_APPROVAL_PIN || 'tong2026!')) {
+  const masterPin = String(process.env.MASTER_APPROVAL_PIN || '').trim();
+  if (providedPin !== requiredPin && !(masterPin && providedPin === masterPin)) {
     return res.status(403).json({
       ok: false,
       error: '저장된 대입자료 이미지를 열람하려면 교사용 보안 비밀번호 인증이 필요합니다.'

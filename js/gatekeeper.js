@@ -565,7 +565,7 @@
       };
     },
 
-    // 마스터키 검증
+    // 마스터키 검증 — 서버(/api/verify-master)에서만 확인합니다. 코드 안에 비밀번호를 두지 않습니다.
     async verifyMasterPin(pin) {
       const entered = (pin || '').trim();
       if (!entered) return { ok: false, error: '마스터키를 입력해 주세요.' };
@@ -576,19 +576,19 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pin: entered })
         });
-        if (res.ok) {
-          const data = await res.json();
+        let data = {};
+        try { data = await res.json(); } catch (e) {}
+        if (res.ok && data.ok) {
+          if (data.adminToken) {
+            localStorage.setItem('neis_admin_token', data.adminToken);
+            sessionStorage.setItem('neis_admin_pin_verified', 'true');
+          }
           return { ok: true, data: data };
         }
-      } catch (e) {}
-
-      const customPin = localStorage.getItem('swk_master_pin_custom');
-      const savedPin = localStorage.getItem(MASTER_PIN_KEY);
-      if ((customPin && entered === customPin) || (savedPin && entered === savedPin) || entered === 'tong2026!' || entered === 'mathtong') {
-        return { ok: true, data: { name: '관리자 선생님', school: '신천고 · 관리자' } };
+        return { ok: false, error: data.error || '마스터 비밀번호가 올바르지 않습니다.' };
+      } catch (e) {
+        return { ok: false, error: '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
       }
-
-      return { ok: false, error: '마스터 비밀번호가 올바르지 않습니다.' };
     },
 
     // UI 헤더 상태 갱신

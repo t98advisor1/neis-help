@@ -1018,20 +1018,34 @@
     let loadedApplicants = [];
 
     // 마스터 PIN 인증 검증 (관리자 세션 자동 감지)
-    function checkAdminPin() {
-      let isAuth = sessionStorage.getItem('neis_admin_pin_verified') === 'true';
-      if (!isAuth) {
-        try {
-          const authRaw = localStorage.getItem('swk_gatekeeper_auth');
-          if (authRaw) {
-            const user = JSON.parse(authRaw);
-            if (user && (user.role === 'admin' || user.isMaster || (user.email && ['indosupervisor0126@gmail.com', 'admin@sch.hs.kr'].includes(user.email.toLowerCase())))) {
-              isAuth = true;
-              sessionStorage.setItem('neis_admin_pin_verified', 'true');
-            }
-          }
-        } catch (e) {}
+    function getAdminToken() {
+      const t = localStorage.getItem('neis_admin_token') || '';
+      const exp = Number(String(t).split('.')[1] || 0);
+      if (!t || !exp || exp < Date.now()) {
+        localStorage.removeItem('neis_admin_token');
+        sessionStorage.removeItem('neis_admin_pin_verified');
+        return '';
       }
+      return t;
+    }
+
+    // 관리자 기능 호출: 서버가 확인할 수 있도록 관리자 토큰을 함께 보냅니다.
+    async function adminFetch(url, opts) {
+      const o = Object.assign({}, opts || {});
+      o.headers = Object.assign({}, o.headers || {}, { 'X-Admin-Token': getAdminToken() });
+      const res = await fetch(url, o);
+      if (res.status === 401) {
+        localStorage.removeItem('neis_admin_token');
+        sessionStorage.removeItem('neis_admin_pin_verified');
+        const gate = document.getElementById('adminPinGate');
+        if (gate) gate.style.display = 'flex';
+      }
+      return res;
+    }
+
+    function checkAdminPin() {
+      // 서버에서 받은 관리자 토큰이 있어야만 관제탑에 들어갑니다.
+      const isAuth = !!getAdminToken();
       const gate = document.getElementById('adminPinGate');
       if (gate) {
         gate.style.display = isAuth ? 'none' : 'flex';
@@ -1108,38 +1122,26 @@
       btn.textContent = '인증 확인 중...';
 
       try {
-        const customPin = localStorage.getItem('swk_master_pin_custom');
-        if (customPin && pin === customPin) {
-          sessionStorage.setItem('neis_admin_pin_verified', 'true');
-          checkAdminPin();
-    loadGasConfig();
-          return;
-        }
-
+        // 비밀번호는 서버(Vercel 환경변수)에서만 확인합니다.
         const res = await fetch('/api/verify-master', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pin: pin })
         });
-        const data = await res.json();
-        if (data.ok || (customPin && pin === customPin) || pin === 'tong2026!' || pin === 'mathtong') {
+        let data = {};
+        try { data = await res.json(); } catch (e2) {}
+        if (res.ok && data.ok && data.adminToken) {
+          localStorage.setItem('neis_admin_token', data.adminToken);
           sessionStorage.setItem('neis_admin_pin_verified', 'true');
           checkAdminPin();
-    loadGasConfig();
+          loadGasConfig();
         } else {
           errEl.style.display = 'block';
           errEl.textContent = data.error || '관리자 마스터 비밀번호가 올바르지 않습니다.';
         }
       } catch (err) {
-        const customPin = localStorage.getItem('swk_master_pin_custom');
-        if ((customPin && pin === customPin) || pin === 'tong2026!' || pin === 'mathtong') {
-          sessionStorage.setItem('neis_admin_pin_verified', 'true');
-          checkAdminPin();
-    loadGasConfig();
-        } else {
-          errEl.style.display = 'block';
-          errEl.textContent = '인증 오류가 발생했습니다. 관리자 비밀번호를 확인해 주세요.';
-        }
+        errEl.style.display = 'block';
+        errEl.textContent = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
       } finally {
         btn.disabled = false;
         btn.textContent = '관제탑 입장하기';
@@ -1149,7 +1151,7 @@
     async function fetchApplicants() {
       const tbody = document.getElementById('applicantTableBody');
       try {
-        const res = await fetch('/api/sheet-sync?action=list_applicants&_t=' + Date.now());
+        const res = await adminFetch('/api/sheet-sync?action=list_applicants&_t=' + Date.now());
         if (!res.ok) throw new Error('서버 응답 오류 (' + res.status + ')');
         const data = await res.json();
         loadedApplicants = data.list || [];
@@ -1227,7 +1229,7 @@
     async function toggleApproval(email, toApprove) {
       const actionName = toApprove ? 'approve_teacher' : 'reject_teacher';
       try {
-        const res = await fetch('/api/sheet-sync', {
+        const res = await adminFetch('/api/sheet-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: actionName, email: email })
@@ -1246,7 +1248,7 @@
     async function approveAll() {
       if (!confirm('현재 대기 중인 모든 신청 교사에게 한 학기(6개월) 정식 이용권을 부여하시겠습니까?')) return;
       try {
-        const res = await fetch('/api/sheet-sync', {
+        const res = await adminFetch('/api/sheet-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'approve_all_teachers' })
@@ -1270,7 +1272,7 @@
       }
 
       try {
-        const res = await fetch('/api/sheet-sync', {
+        const res = await adminFetch('/api/sheet-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'add_teacher', email: email, name: name, status: status })
@@ -1325,7 +1327,7 @@
     // Google Apps Script 연동 설정 및 테스트
     async function loadGasConfig() {
       try {
-        const res = await fetch('/api/sheet-sync?action=get_gas_config');
+        const res = await adminFetch('/api/sheet-sync?action=get_gas_config');
         if (res.ok) {
           const d = await res.json();
           const input = document.getElementById('inputAdminGasUrl');
@@ -1342,7 +1344,7 @@
         return;
       }
       try {
-        const res = await fetch('/api/sheet-sync', {
+        const res = await adminFetch('/api/sheet-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'set_gas_config', url: url })
@@ -1370,7 +1372,7 @@
       }
       showGasResult('구글 시트로 테스트 데이터 전송 중...', true);
       try {
-        const res = await fetch('/api/sheet-sync', {
+        const res = await adminFetch('/api/sheet-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'test_gas_send', url: url })
@@ -1447,7 +1449,7 @@
     async function updateExpiryDate(email, newDate) {
       if (!newDate) return;
       try {
-        const res = await fetch('/api/sheet-sync', {
+        const res = await adminFetch('/api/sheet-sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'update_expiry', email: email, expiresAt: newDate })
@@ -1485,7 +1487,7 @@
 
     // 8초마다 실시간 신청자 자동 갱신
     setInterval(() => {
-      if (sessionStorage.getItem('neis_admin_pin_verified') === 'true') {
+      if (getAdminToken()) {
         fetchApplicants();
       }
     }, 8000);
@@ -1502,18 +1504,12 @@
         <button type="button" id="btnCloseEnvSettings" style="background:none; border:none; font-size:22px; cursor:pointer; color:#94a3b8; font-weight:700; line-height:1;">&times;</button>
       </div>
 
-      <!-- 기기 전용 즉시 변경 -->
+      <!-- 관리자 비밀번호 안내 -->
       <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:18px;">
-        <strong style="font-size:13.5px; color:#0f172a; display:block; margin-bottom:6px;">1. 이 기기(브라우저) 관리자 비밀번호 즉시 변경</strong>
-        <p style="font-size:12px; color:#64748b; margin:0 0 10px; line-height:1.5;">
-          서버 재배포 없이도, 지금 사용 중인 브라우저에서 사용할 관리자 비밀번호를 선생님만의 비밀번호로 즉시 변경 저장합니다.
+        <strong style="font-size:13.5px; color:#0f172a; display:block; margin-bottom:6px;">1. 관리자 비밀번호는 Vercel 환경변수로만 정합니다</strong>
+        <p style="font-size:12px; color:#64748b; margin:0; line-height:1.5;">
+          보안을 위해 브라우저에 따로 저장하는 비밀번호는 더 이상 쓰지 않습니다. 아래 안내대로 Vercel 환경변수(ADMIN_PIN 또는 MASTER_APPROVAL_PIN)에 비밀번호를 넣고 다시 배포하면, 그 비밀번호로만 관제탑에 들어올 수 있습니다.
         </p>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input type="password" id="inputCustomPin" placeholder="새 관리자 비밀번호 입력" style="flex:1; min-width:200px; padding:10px 12px; border-radius:8px; border:1px solid #cbd5e1; font-size:13px;">
-          <button type="button" id="btnSaveCustomPin" class="btn" style="background:#15803d; color:#fff; padding:10px 16px; font-size:12.5px; font-weight:700; border:none; border-radius:8px; cursor:pointer;">비밀번호 저장</button>
-          <button type="button" id="btnResetCustomPin" class="btn secondary" style="padding:10px 12px; font-size:12.5px;">기본값 초기화</button>
-        </div>
-        <div id="customPinMsg" style="font-size:12px; color:#15803d; font-weight:700; margin-top:8px; display:none;"></div>
       </div>
 
       <!-- Vercel 환경 변수 영구 등록 가이드 -->
