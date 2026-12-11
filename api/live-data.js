@@ -68,8 +68,22 @@ function cleanCell(html) {
     .trim();
 }
 
+// 경쟁률 페이지는 진학사·유웨이 주소만 받아 옴 (다른 주소를 대신 받아 오는 통로가 되지 않도록)
+const ALLOWED_RATIO_HOST_SUFFIXES = ['jinhakapply.com', 'uwayapply.com'];
+function isAllowedRatioUrl(u) {
+  try {
+    const url = new URL(String(u || ''));
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    if (url.username || url.password || url.port) return false;
+    const host = url.hostname.toLowerCase();
+    return ALLOWED_RATIO_HOST_SUFFIXES.some(sfx => host === sfx || host.endsWith('.' + sfx));
+  } catch (e) {
+    return false;
+  }
+}
+
 async function tryScrapeLiveRatio(ratioUrl) {
-  if (!ratioUrl || !/^https?:\/\//i.test(ratioUrl)) return null;
+  if (!ratioUrl || !isAllowedRatioUrl(ratioUrl)) return null;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3500);
@@ -81,6 +95,7 @@ async function tryScrapeLiveRatio(ratioUrl) {
     });
     clearTimeout(timer);
     if (!res.ok) return null;
+    if (res.url && !isAllowedRatioUrl(res.url)) return null;
     const buf = await res.arrayBuffer();
     let html = new TextDecoder('utf-8').decode(buf);
     if (html.includes('\ufffd') || /charset\s*=\s*["']?(?:euc-kr|ks_c_5601)/i.test(html.slice(0, 2000))) {

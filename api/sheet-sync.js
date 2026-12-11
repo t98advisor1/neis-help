@@ -128,13 +128,16 @@ async function loadApplicantsFromKV() {
 
         const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
 
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
 
           return parsed;
 
         }
 
       }
+
+      // KV는 연결됐지만 아직 신청 기록이 없으면 예시 명단 대신 빈 명단
+      return [];
 
     }
 
@@ -146,6 +149,55 @@ async function loadApplicantsFromKV() {
 
   return applicants;
 
+}
+
+// 신청자 저장소·시트 전달 연결 상태 (값은 내보내지 않고 연결 여부만)
+async function getStorageStatus() {
+  const kv = !!(KV_URL && KV_TOKEN);
+  let gasSource = 'none';
+  if (kv) {
+    try {
+      const r = await fetch(KV_URL + '/get/' + encodeURIComponent(KV_GAS_URL_KEY), { headers: { 'Authorization': 'Bearer ' + KV_TOKEN } });
+      if (r.ok) {
+        const d = await r.json();
+        if (d && d.result && String(d.result).startsWith('https://script.google.com/')) gasSource = 'kv';
+      }
+    } catch (e) {}
+  }
+  if (gasSource === 'none' && getAdminGasUrl()) gasSource = 'env';
+  return { kv, gasSource };
+}
+
+// Apps Script 웹앱 응답이 정상 JSON인지 확인 (로그인 화면·오류 페이지면 실패)
+function judgeGasResponse(status, text) {
+  const t = String(text || '').trim();
+  if (status >= 400) return { ok: false, reason: 'Apps Script가 오류(' + status + ')를 돌려주었습니다. 웹앱 주소가 맞는지 확인해 주세요.' };
+  if (t.startsWith('<')) return { ok: false, reason: 'Apps Script가 데이터 대신 웹페이지(로그인 화면 등)를 돌려주었습니다. 배포 설정의 액세스 권한이 [모든 사용자]인지, 주소가 /exec 로 끝나는지 확인해 주세요.' };
+  try {
+    const j = JSON.parse(t);
+    if (j && (j.success === false || j.status === 'error' || j.error)) return { ok: false, reason: 'Apps Script가 오류를 알렸습니다: ' + String(j.error || j.message || '').slice(0, 150) };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: 'Apps Script 응답을 읽을 수 없습니다. 시트에 붙여넣은 스크립트가 관리자 승인용 스크립트인지 확인해 주세요.' };
+  }
+}
+
+// 관리자 시트로 신청 1건 전달하고 결과를 돌려줌
+async function forwardToGas(url, payload) {
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const text = await r.text();
+    const v = judgeGasResponse(r.status, text);
+    if (!v.ok) console.warn('[sheet-sync] GAS forward not ok:', v.reason);
+    return v;
+  } catch (e) {
+    console.warn('[sheet-sync] GAS forward error:', e.message);
+    return { ok: false, reason: '시트 전송 실패: ' + e.message };
+  }
 }
 
 
@@ -445,13 +497,17 @@ export default async function handler(req, res) {
 
       const currentApplicants = await loadApplicantsFromKV();
 
+      const storage = await getStorageStatus();
+
       return res.status(200).json({
 
         success: true,
 
         list: currentApplicants,
 
-        count: currentApplicants.length
+        count: currentApplicants.length,
+
+        storage
 
       });
 
@@ -462,7 +518,8 @@ export default async function handler(req, res) {
     // 0-1. Google Apps Script 연동 주소 조회 (GET)
     if (action === 'get_gas_config') {
       const currentUrl = await getAdminGasUrlAsync();
-      return res.status(200).json({ success: true, gasUrl: currentUrl });
+      const storage = await getStorageStatus();
+      return res.status(200).json({ success: true, gasUrl: currentUrl, storage });
     }
 
     return res.status(200).json({ success: true, message: "Sheet Sync Engine Ready" });
@@ -763,7 +820,8 @@ export default async function handler(req, res) {
     // 0-1. Google Apps Script 연동 주소 조회
     if (action === 'get_gas_config') {
       const currentUrl = await getAdminGasUrlAsync();
-      return res.status(200).json({ success: true, gasUrl: currentUrl });
+      const storage = await getStorageStatus();
+      return res.status(200).json({ success: true, gasUrl: currentUrl, storage });
     }
 
     // 0-2. Google Apps Script 연동 주소 저장 (KV에 실시간 저장)
@@ -772,8 +830,14 @@ export default async function handler(req, res) {
       if (!newUrl || !newUrl.startsWith('https://script.google.com/')) {
         return res.status(400).json({ success: false, error: '올바른 Google Apps Script 웹앱 URL (https://script.google.com/macros/s/.../exec)을 입력해 주세요.' });
       }
-      await saveAdminGasUrlToKV(newUrl);
-      return res.status(200).json({ success: true, message: '구글 시트 연동 웹앱 주소가 성공적으로 저장되었습니다.', gasUrl: newUrl });
+      if (!(KV_URL && KV_TOKEN)) {
+        return res.status(503).json({ success: false, needKv: true, error: '신청자 저장소(Vercel KV / Upstash Redis)가 연결되어 있지 않아 이 화면에서는 주소를 저장할 수 없습니다. Vercel 환경변수 ADMIN_GAS_URL 에 이 웹앱 주소를 넣고 다시 배포해 주세요.' });
+      }
+      const saved = await saveAdminGasUrlToKV(newUrl);
+      if (!saved) {
+        return res.status(502).json({ success: false, error: '저장소에 주소를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' });
+      }
+      return res.status(200).json({ success: true, message: '구글 시트 연동 웹앱 주소가 저장되었습니다.', gasUrl: newUrl });
     }
 
     // 0-3. 구글 시트로 실시간 테스트 데이터 전송 (연동 즉시 검증)
@@ -797,6 +861,10 @@ export default async function handler(req, res) {
           body: JSON.stringify(testPayload)
         });
         const gasText = await gasRes.text();
+        const verdict = judgeGasResponse(gasRes.status, gasText);
+        if (!verdict.ok) {
+          return res.status(200).json({ success: false, error: verdict.reason });
+        }
         return res.status(200).json({
           success: true,
           message: '구글 시트로 테스트 데이터가 성공적으로 전송되었습니다! 구글 시트의 [2_교사승인명단] 시트에서 행이 추가되었는지 확인해 보세요.',
@@ -849,15 +917,17 @@ export default async function handler(req, res) {
       const email = String(body.email || '').trim().toLowerCase();
       const adminGasUrl = await getAdminGasUrlAsync();
       if (adminGasUrl) {
-        try {
-          await fetch(adminGasUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(body)
-          });
-        } catch (fwdErr) {
-          console.warn('[sheet-sync] Remote GAS forward apply_access error:', fwdErr.message);
-        }
+        await forwardToGas(adminGasUrl, {
+          action: 'apply_access',
+          name: body.name || '',
+          school: body.school || '',
+          email: email,
+          subject: body.subject || '',
+          phone: body.phone || '',
+          reason: body.reason || ''
+        });
+      } else {
+        console.warn('[sheet-sync] apply_access: 관리자 시트 주소(ADMIN_GAS_URL)가 없어 시트로 전달하지 않음');
       }
 
       const currentApplicants = await loadApplicantsFromKV();

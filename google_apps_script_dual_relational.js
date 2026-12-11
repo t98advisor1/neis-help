@@ -51,6 +51,8 @@ function onOpen() {
   } catch(e) {}
   SpreadsheetApp.getUi()
     .createMenu("[NEIS 생기부 마스터 (math-tong)]")
+    .addItem("🧹 샘플 자료 한 번에 지우기", "clearSampleDataWithConfirm")
+    .addSeparator()
     .addItem("[원클릭 빠른 설정] 전체 10개 탭 자동 점검 & 상단 바로가기 링크 구성", "formatMasterAllInOneSheet")
     .addItem("[시트 서식·테두리·접기버튼 일괄 적용] 입력칸 구분 및 양방향 바로가기 구성", "formatMasterAllInOneSheet")
     .addItem("[API 설정] Gemini API 키 등록", "promptSetApiKey")
@@ -1702,6 +1704,16 @@ function doPost(e) {
         attPraiseSheet.appendRow(["기록일시 [교사/앱동기화]", "학번 [교사/앱동기화]", "성명 [자동연동]", "학급 [교사/앱동기화]", "구분(출결/칭찬/학급역할/학생관찰) [교사/앱동기화]", "상태·점수·역할명 [교사/앱동기화]", "사유 및 세부 관찰메모 [교사/앱동기화]", "대시보드 복귀 [자동연동]"]);
       }
 
+      // 수업관찰 탭이 없는 시트(예: 학급담임용 표준시트 사본)에서도 관찰 기록이 버려지지 않도록 탭을 만들어 둡니다.
+      if (!obsSheet) {
+        obsSheet = ss.insertSheet("6_수업관찰_기록");
+        obsSheet.appendRow(["[수업관찰] 6_수업관찰_기록 — 모바일 교무수첩(T-ong)에서 보낸 수업관찰·발표·과제 기록이 날짜순으로 쌓이는 탭"]);
+        obsSheet.appendRow(["=HYPERLINK(\"#'0_사용안내'!A1\",\"🏠 사용안내\")", "=HYPERLINK(\"#'1_대시보드'!A1\",\"📊 대시보드\")", "=HYPERLINK(\"#'2_학생명렬표'!A1\",\"👥 명렬표\")"]);
+        obsSheet.appendRow(["※ T-ong에서 [시트로 보내기]를 누르면 자동으로 채워집니다. 직접 입력해도 됩니다. (한 줄 = 한 번의 관찰)"]);
+        obsSheet.appendRow(["관찰일", "학번", "성명", "과목·반", "구분", "관찰 내용", "산출물·비고", "📊"]);
+        try { obsSheet.setFrozenRows(4); obsSheet.setTabColor("#7c3aed"); obsSheet.getRange(4, 1, 1, 8).setFontWeight("bold").setBackground("#ede9fe"); obsSheet.setColumnWidth(6, 420); } catch (e) {}
+      }
+
       // 0. T-ong에서 함께 전달된 학생 명렬표(body.students)가 있으면 2_학생명렬표에 미등록 학생 자동 추가
       if (rosterSheet && Array.isArray(body.students) && body.students.length > 0) {
         var existingIds = {};
@@ -1710,6 +1722,12 @@ function doPost(e) {
           var eid = String(rVals[ri][0] || "").trim();
           if (eid) existingIds[eid] = true;
         }
+        // H열 = 수업 학급(T-ong에서 보낸 반 이름, 예: 2-2 · 5W). 선택과목 통합반 수업에서 학생이 어느 반 수업인지 구분합니다.
+        var clsLabel = String(body.className || "").trim();
+        var hasClassHeader = String((rVals[3] && rVals[3][7]) || "").trim() !== "";
+        if (!hasClassHeader) rosterSheet.getRange(4, 8).setValue("수업 학급");
+        var rowById = {};
+        for (var rj = 4; rj < rVals.length; rj++) { var rid = String(rVals[rj][0] || "").trim(); if (rid) rowById[rid] = rj; }
         var newRosterRows = [];
         for (var si = 0; si < body.students.length; si++) {
           var st = body.students[si];
@@ -1717,11 +1735,36 @@ function doPost(e) {
           var stName = String(st.name || "").trim();
           if (stId && stName && !existingIds[stId]) {
             existingIds[stId] = true;
-            newRosterRows.push([stId, stName, st.gender || "", "", "", "", "", "=HYPERLINK(\"#'1_대시보드'!A1\",\"[대시보드로 이동]\")"]);
+            newRosterRows.push([stId, stName, st.gender || "", "", "", "", "", clsLabel]);
+          } else if (stId && clsLabel && rowById[stId] != null) {
+            // 이미 있는 학생: 수업 학급 칸에 이 반이 없으면 덧붙입니다. (예: "2-2, 5W")
+            var curCls = String(rVals[rowById[stId]][7] || "").trim();
+            if (/^=|대시보드로 이동/.test(curCls)) curCls = "";
+            var list = curCls ? curCls.split(/\s*,\s*/) : [];
+            if (list.indexOf(clsLabel) < 0) {
+              list.push(clsLabel);
+              rosterSheet.getRange(rowById[stId] + 1, 8).setValue(list.join(", "));
+            }
+          }
+        }
+        // J열 = 수업 학급 목록(H열 드롭다운 항목). 처음 보는 반 이름이면 목록 아래에 추가합니다.
+        if (clsLabel) {
+          var listVals = rosterSheet.getMaxColumns() >= 10 ? rosterSheet.getRange(5, 10, 36, 1).getValues() : null;
+          if (listVals) {
+            var inList = false, emptyAt = -1;
+            for (var li = 0; li < listVals.length; li++) {
+              var lv = String(listVals[li][0] || "").trim();
+              if (lv === clsLabel) { inList = true; break; }
+              if (!lv && emptyAt < 0) emptyAt = li;
+            }
+            if (!inList && emptyAt >= 0) rosterSheet.getRange(5 + emptyAt, 10).setValue(clsLabel);
           }
         }
         if (newRosterRows.length > 0) {
-          var startR = Math.max(5, rosterSheet.getLastRow() + 1);
+          // 마지막 학생 줄은 A열(학번) 기준으로 찾습니다. (J열 목록 때문에 아래로 밀리지 않도록)
+          var lastIdRow = 4;
+          for (var ra = 4; ra < rVals.length; ra++) { if (String(rVals[ra][0] || "").trim()) lastIdRow = ra + 1; }
+          var startR = Math.max(5, lastIdRow + 1);
           rosterSheet.getRange(startR, 1, newRosterRows.length, 8).setValues(newRosterRows);
         }
       }
@@ -2196,6 +2239,16 @@ function formatWrapAllSheets() {
 function onEdit(e) {
   if (!e || !e.range) return;
   var sheet = e.range.getSheet();
+  // 0_사용안내 ①단계 체크박스(D5) → 샘플 자료 한 번에 지우기
+  if (sheet.getName() === "0_사용안내" && e.range.getA1Notation() === "D5") {
+    if (e.range.getValue() === true) {
+      var msg = clearSampleData_();
+      e.range.setValue(false);
+      sheet.getRange("C5").setNote(msg);
+      e.source.toast(msg, "🧹 샘플 지우기", 8);
+    }
+    return;
+  }
   if (sheet.getName() !== "2_교사승인명단") return;
 
   var row = e.range.getRow();
@@ -2233,4 +2286,66 @@ function onEdit(e) {
       sheet.getRange(row, 1).setValue(true);
     }
   }
+}
+
+
+/**
+ * [샘플 지우기] 가상 샘플 학생·메모를 한 번에 지웁니다.
+ * - 흰색 입력 칸(값)만 지우고, 회색 칸의 수식·드롭다운·서식은 그대로 둡니다.
+ * - 실수로 실제 자료를 지우지 않도록, 명렬표에 샘플 학생(20101 김태형)이 남아 있을 때만 동작합니다.
+ * - 0_사용안내 ①단계 체크박스 또는 상단 메뉴에서 실행합니다.
+ */
+var SAMPLE_CLEAR_TABS_ = [
+  { name: "2_학생명렬표", maxCol: 8, maxRow: 44 },
+  { name: "3_창체_행특" },
+  { name: "4_대입상담" },
+  { name: "5_상담기록" },
+  { name: "6_교과세특_연동" },
+  { name: "7_수업진도_학사일정" }
+];
+
+function hasSampleRoster_(ss) {
+  var roster = ss.getSheetByName("2_학생명렬표");
+  if (!roster || roster.getLastRow() < 5) return false;
+  var v = roster.getRange(5, 1, Math.min(40, roster.getLastRow() - 4), 2).getValues();
+  for (var i = 0; i < v.length; i++) {
+    if (String(v[i][0]).trim() === "20101" && String(v[i][1]).trim() === "김태형") return true;
+  }
+  return false;
+}
+
+function clearSampleData_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!hasSampleRoster_(ss)) {
+    return "샘플 학생(20101 김태형)이 없어 지우지 않았습니다. 이미 지웠거나 실제 자료가 들어 있습니다.";
+  }
+  var total = 0;
+  for (var t = 0; t < SAMPLE_CLEAR_TABS_.length; t++) {
+    var cfg = SAMPLE_CLEAR_TABS_[t];
+    var sh = ss.getSheetByName(cfg.name);
+    if (!sh) continue;
+    var lastRow = Math.min(sh.getLastRow(), cfg.maxRow || sh.getLastRow());
+    var lastCol = Math.min(sh.getLastColumn(), cfg.maxCol || sh.getLastColumn());
+    if (lastRow < 5 || lastCol < 1) continue;
+    var rng = sh.getRange(5, 1, lastRow - 4, lastCol);
+    var vals = rng.getValues(), fx = rng.getFormulas(), a1 = [];
+    for (var r = 0; r < vals.length; r++) {
+      for (var c = 0; c < vals[r].length; c++) {
+        if (!fx[r][c] && vals[r][c] !== "" && vals[r][c] !== null) {
+          a1.push(sh.getRange(r + 5, c + 1).getA1Notation());
+        }
+      }
+    }
+    if (a1.length) { sh.getRangeList(a1).clearContent(); total += a1.length; }
+  }
+  return "✅ 샘플 " + total + "칸을 지웠습니다. 이제 ②단계: 명렬표에 우리 학생 학번·성명을 넣으세요.";
+}
+
+function clearSampleDataWithConfirm() {
+  var ui = SpreadsheetApp.getUi();
+  var ans = ui.alert("🧹 샘플 자료 지우기",
+    "명렬표·창체·대입상담·상담기록·교과세특·학사일정의 샘플 내용을 지웁니다.\n(수식·드롭다운·서식은 그대로 남습니다)\n\n진행할까요?",
+    ui.ButtonSet.YES_NO);
+  if (ans !== ui.Button.YES) return;
+  ui.alert(clearSampleData_());
 }

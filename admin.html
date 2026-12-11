@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="ko">
+<html lang="ko" class="admin-locked">
 
 <head>
 
@@ -402,6 +402,7 @@
 
   </style>
 
+  <style>html.admin-locked .container{display:none !important;}</style>
 </head>
 
 <body>
@@ -454,7 +455,7 @@
 
           <div>
 
-            <span style="font-size:11.5px; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:3px 10px; border-radius:999px;">실시간 클라우드 DB 연동 (Vercel KV)</span>
+            <span style="font-size:11.5px; font-weight:800; color:#1d4ed8; background:#dbeafe; padding:3px 10px; border-radius:999px;">실시간 교사 신청 관리</span>
 
             <h2 style="font-size:20px; font-weight:800; color:#0f172a; margin:6px 0 2px;">실시간 교사 승인 및 신청자 관제 대시보드</h2>
 
@@ -483,6 +484,8 @@
 
 
         
+        <div id="storageStatusBox" style="display:none; border:1.5px solid #86efac; border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:13px; font-weight:700; line-height:1.6;"></div>
+
         <!-- 검색 필터 및 수동 등록/차단 바 -->
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 18px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div style="flex:1; min-width:240px; display:flex; align-items:center; gap:8px;">
@@ -1039,6 +1042,7 @@
         sessionStorage.removeItem('neis_admin_pin_verified');
         const gate = document.getElementById('adminPinGate');
         if (gate) gate.style.display = 'flex';
+        document.documentElement.classList.add('admin-locked');
       }
       return res;
     }
@@ -1050,6 +1054,7 @@
       if (gate) {
         gate.style.display = isAuth ? 'none' : 'flex';
       }
+      document.documentElement.classList.toggle('admin-locked', !isAuth);
       if (isAuth) {
         fetchApplicants();
       }
@@ -1155,10 +1160,34 @@
         if (!res.ok) throw new Error('서버 응답 오류 (' + res.status + ')');
         const data = await res.json();
         loadedApplicants = data.list || [];
+        renderStorageStatus(data.storage);
         filterAndRender();
       } catch (err) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">데이터 로드 실패: ' + err.message + '</td></tr>';
       }
+    }
+
+    // 신청자 저장소·시트 전달 연결 상태 안내
+    function renderStorageStatus(st) {
+      const box = document.getElementById('storageStatusBox');
+      if (!box || !st) return;
+      const lines = [];
+      let bad = false;
+      if (st.kv) {
+        lines.push('신청자 저장소: 연결됨 (신청 기록이 계속 보관됩니다)');
+      } else {
+        bad = true;
+        lines.push('신청자 저장소: 연결 안 됨. 신청 기록이 서버 메모리에만 잠깐 남았다가 사라지고, 아래 목록의 김선생·이선생·박선생은 예시 데이터입니다. Vercel의 neis-help 프로젝트 [Storage]에서 Upstash Redis(KV)를 연결하면 해결됩니다.');
+      }
+      if (st.gasSource === 'env') lines.push('관리자 시트로 전달: 켜짐 (Vercel 환경변수 ADMIN_GAS_URL 주소 사용)');
+      else if (st.gasSource === 'kv') lines.push('관리자 시트로 전달: 켜짐 (이 화면에서 저장한 주소 사용)');
+      else { bad = true; lines.push('관리자 시트로 전달: 꺼짐. 시트 웹앱 주소가 등록되어 있지 않아 신청이 시트로 가지 않습니다. Vercel 환경변수 ADMIN_GAS_URL 에 Apps Script 웹앱 주소(/exec)를 넣고 다시 배포해 주세요.'); }
+      box.style.display = 'block';
+      box.style.background = bad ? '#fef2f2' : '#f0fdf4';
+      box.style.borderColor = bad ? '#fca5a5' : '#86efac';
+      box.style.color = bad ? '#991b1b' : '#166534';
+      box.textContent = '';
+      lines.forEach(t => { const d = document.createElement('div'); d.textContent = '• ' + t; box.appendChild(d); });
     }
 
     function filterAndRender() {
@@ -1383,7 +1412,7 @@
 
 ` + d.message + `
 
-관리자 구글 시트(1Tzo4r78gaFLMyGJOOBM7hTrmIZtEBopFOFlWWs1VQp4)의 [2_교사승인명단] 시트를 열어 행이 추가되었는지 확인하세요!`);
+관리자 구글 시트의 [2_교사승인명단] 시트를 열어 행이 추가되었는지 확인하세요!`);
           showGasResult('전송 성공! 구글 시트의 [2_교사승인명단]에서 방금 추가된 행을 확인하세요.', true);
           fetchApplicants();
         } else {

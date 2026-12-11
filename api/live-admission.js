@@ -5,6 +5,20 @@
 // 2. ?action=smartratio           : 전국 대학 실시간 원서접수 일정 및 경쟁률 현황 리스트 조회
 // 3. ?action=adiga&uni=<대학명>   : 대교협 대학어디가(adiga.kr) 실시간 대학코드/입학처/대입소식 조회
 
+// 경쟁률 페이지는 진학사·유웨이 주소만 받아 옴 (다른 주소를 대신 받아 오는 통로가 되지 않도록)
+const ALLOWED_RATIO_HOST_SUFFIXES = ['jinhakapply.com', 'uwayapply.com'];
+function isAllowedRatioUrl(u) {
+  try {
+    const url = new URL(String(u || ''));
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    if (url.username || url.password || url.port) return false;
+    const host = url.hostname.toLowerCase();
+    return ALLOWED_RATIO_HOST_SUFFIXES.some(sfx => host === sfx || host.endsWith('.' + sfx));
+  } catch (e) {
+    return false;
+  }
+}
+
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -41,6 +55,7 @@ async function fetchDecodedHtml(url) {
     });
     clearTimeout(timer);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (res.url && /jinhakapply|uwayapply/i.test(url) && !isAllowedRatioUrl(res.url)) throw new Error('허용되지 않은 주소로 이동했습니다.');
     const buf = await res.arrayBuffer();
     let html = new TextDecoder('utf-8').decode(buf);
     const contentType = res.headers.get('content-type') || '';
@@ -158,6 +173,9 @@ export default async function handler(req, res) {
       const targetUrl = String(req.query.url || '').trim();
       if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) {
         return res.status(400).json({ ok: false, error: '유효한 경쟁률 URL이 필요합니다.' });
+      }
+      if (!isAllowedRatioUrl(targetUrl)) {
+        return res.status(400).json({ ok: false, error: '진학사·유웨이 경쟁률 페이지 주소만 조회할 수 있습니다.' });
       }
       // Allow only known ratio / university domains
       const html = await fetchDecodedHtml(targetUrl);
