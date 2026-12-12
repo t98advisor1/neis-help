@@ -2619,13 +2619,13 @@ function find2022GroupForSubject(subject) {
             list = window.SAMPLE_STUDENTS || [];
           }
           const activeLabel = $('#activeStudentLabel');
-          const stuNum = activeLabel ? activeLabel.textContent.slice(0, 5) : '20101';
+          const stuNum = activeLabel ? (activeLabel.dataset.stu || activeLabel.textContent.trim().slice(0, 5)) : '';
           const idx = list.findIndex(s => s.stuNumber === stuNum || s.id === 'rec_' + stuNum);
-          if (idx !== -1) {
-            list[idx].existingSetuk = text;
-          } else if (list.length > 0) {
-            list[0].existingSetuk = text;
+          if (idx === -1) {
+            alert('어느 학생의 기록인지 알 수 없어 저장하지 않았습니다. 위쪽 [학생 선택 · 불러오기]나 대시보드에서 학생을 먼저 골라 주세요.');
+            return;
           }
+          list[idx].existingSetuk = text;
           localStorage.setItem('swk_master_records', JSON.stringify(list));
         } catch(e) {
           console.warn('LocalStorage save failed:', e);

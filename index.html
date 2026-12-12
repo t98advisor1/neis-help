@@ -903,6 +903,7 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 </style>
 
   <link rel="stylesheet" href="css/counsel.css?v=20261105c">
+  <link rel="stylesheet" href="css/dashboard.css?v=20261212a">
 
   <!-- Google Identity Services (GIS) for Google Sign-In -->
 
@@ -945,6 +946,8 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
   <!-- 상단 핵심 기능 번호탭 바로가기 메뉴 (기록·동기화, 제약 점검, 대입 상담 중심) -->
 
   <nav class="op-top-step-nav" id="op-top-step-tabs" aria-label="핵심 기능 번호탭 바로가기">
+
+    <button type="button" class="op-top-step-btn" data-open="dashboard">📊 대시보드(완성도 점검)</button>
 
     <button type="button" class="op-top-step-btn is-active" data-open="sheet">① 기록·시트 동기화</button>
 
@@ -1653,6 +1656,8 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
     <a class="op-up" href="#menu" title="메뉴 화면으로">↑ 메뉴</a>
 
+    <button role="tab" data-open="dashboard" aria-selected="false">📊 대시보드(완성도 점검)</button>
+
     <button role="tab" data-open="sheet" class="is-active" aria-selected="true">① 기록·시트 동기화</button>
 
     <button role="tab" data-open="check" aria-selected="false">② 생기부 제약 점검</button>
@@ -1686,6 +1691,52 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
 
   <div class="op-panels workspace-white-box">
+
+
+
+    <!-- ── 패널 📊: 대시보드(완성도 점검) ── -->
+
+    <div class="op-panel hidden" id="panel-dashboard" role="tabpanel">
+
+      <div class="op-panel-compact-header">
+
+        <h2>📊 대시보드 (완성도 점검)</h2>
+
+        <span class="op-panel-compact-sub">학생별로 어떤 기록이 비었는지 보고, 줄을 누르면 바로 작성 화면으로 갑니다</span>
+
+      </div>
+
+      <div class="nh-dash-notice">
+        <b>지금 보이는 30명은 연습용 예시(가상) 학생입니다.</b> 표를 읽는 법과 이동 버튼을 익히는 데 쓰세요.
+        내 반 학생의 실제 완성도는 연결한 구글 시트의 <b>1_대시보드</b> 탭에서 같은 기준으로 계산됩니다.
+      </div>
+
+      <div id="liveSheetPreviewBox"></div>
+
+      <details class="nh-dash-help" open>
+        <summary>판정 기준과 용어 풀이 (눌러서 접기 / 펼치기)</summary>
+
+        <h4>[완비]가 되는 조건 (4가지 모두)</h4>
+        <ul>
+          <li><b>명렬표</b>: 학번·이름·희망학과가 들어가 있음</li>
+          <li><b>창체·행특</b>: 메모 4칸(자율·동아리·진로·행동특성)이 모두 채워짐. 행특 초안이 아직 없으면 [대기]로 보이며 통과로 봅니다. 초안이 1,500Byte를 넘으면 [초과]로 보완 대상입니다.</li>
+          <li><b>대입상담</b>: 내신(5·9등급제) 2칸, 수시 1~6지망 6칸, 상담 종합의견이 모두 채워짐. 지망을 4칸만 넣었으면 "수시 지망 4/6"으로 보입니다.</li>
+          <li><b>수업관찰</b>: 관찰 기록이 1건 이상</li>
+        </ul>
+        <p style="margin:8px 0 0; font-size:13px; color:#475569;">회색 열의 <b>상담기록·출결·칭찬</b>은 참고용 건수이며 [완비] 판정에는 들어가지 않습니다. 구글 시트 1_대시보드의 [종합 점검] 칸도 같은 기준입니다.</p>
+
+        <h4>용어 풀이</h4>
+        <dl>
+          <dt>완비 / 보완</dt><dd>완비는 위 4가지가 다 채워진 상태, 보완은 하나라도 비었거나 모자란 상태입니다. 무엇이 모자란지 종합상태 칸에 적힙니다.</dd>
+          <dt>창체·행특</dt><dd>창의적 체험활동(자율·동아리·진로) 기록과 행동특성 및 종합의견입니다.</dd>
+          <dt>대입상담 / 수시 6지망</dt><dd>대입상담은 내신·모의고사·수시 지원 계획을 적는 칸 전체이고, 수시 1~6지망은 그 안에서 지원할 대학 6곳을 적는 칸입니다.</dd>
+          <dt>Byte(바이트)</dt><dd>나이스 글자 수 단위입니다. 한글 1자는 3Byte, 줄바꿈은 2Byte로 셉니다.</dd>
+          <dt>Apps Script</dt><dd>내 구글 시트 안에 붙여넣는 연결 코드입니다. 시트와 이 앱을 이어 줍니다.</dd>
+          <dt>체험(둘러보기)</dt><dd>로그인 없이 예시 데이터로 화면을 살펴보는 모드입니다. 화면 왼쪽 아래 띠에서 끝낼 수 있습니다.</dd>
+        </dl>
+      </details>
+
+    </div>
 
 
 
@@ -1770,17 +1821,11 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
         </div>
       </div>
 
-      <!-- [접기/펼치기 지원] 실시간 동기화 관계형 구글시트 구성 & 30명 누락 진단 프리뷰 -->
-      <details style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:14px; padding:14px 18px; margin-bottom:18px;" open>
-        <summary style="cursor:pointer; font-size:15px; font-weight:800; color:#0f172a; display:flex; justify-content:space-between; align-items:center; list-style:none;">
-          <span>[실시간 대시보드 미리보기] 1_대시보드 학생별 기록 완성도 점검표 (클릭하여 표 접기 / 펼치기)</span>
-          <span style="font-size:12px; font-weight:700; color:#2563eb; background:#eff6ff; padding:3px 10px; border-radius:999px;">표 접기/펼치기 [+/-]</span>
-        </summary>
-        <div style="margin-top:12px;">
-          <p style="margin:0 0 10px; font-size:12.5px; color:#475569;">시트의 <code>1_대시보드</code>와 동일하게 학생별 창체·행특, 대입상담, 수업관찰, 출결·칭찬 기록 현황을 진단하고 클릭 즉시 작성 화면으로 불러옵니다.</p>
-          <div id="liveSheetPreviewBox"></div>
-        </div>
-      </details>
+      <!-- 학생별 완성도 점검표는 [📊 대시보드(완성도 점검)] 메뉴로 옮겼습니다 -->
+      <div class="nh-dash-moved">
+        <span>학생별 기록 완성도 점검표는 위쪽 [📊 대시보드(완성도 점검)] 메뉴에서 봅니다.</span>
+        <button type="button" onclick="window.openPanel && window.openPanel('dashboard', true)">대시보드 열기</button>
+      </div>
 
       <!-- [접기/펼치기 지원] Apps Script 연동 6단계 인라인 설명서 (팝업 안내서와 동일 내용) -->
       <details style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:14px; padding:14px 18px;">
@@ -1954,11 +1999,11 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
             <span id="activeStudentLabel" style="font-size:13.5px; font-weight:800; color:#0f172a; background:#ffffff; padding:3px 10px; border-radius:6px; border:1px solid #bfdbfe;">
 
-              20101 김태형 (생명과학Ⅰ · 고려대 1지망)
+              학생을 아직 고르지 않았습니다
 
             </span>
 
-            <span id="activeStudentByteBadge" style="font-size:11.5px; font-weight:700; color:#059669; background:#dcfce7; padding:2px 8px; border-radius:999px;">기존 420 Byte 입력됨</span>
+            <span id="activeStudentByteBadge" style="font-size:11.5px; font-weight:700; color:#059669; background:#dcfce7; padding:2px 8px; border-radius:999px;">-</span>
 
           </div>
 
@@ -1972,7 +2017,7 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
             <button type="button" id="btnOpenGasGuideBtn" class="btn secondary" style="padding:5px 12px; font-size:12px; font-weight:700; background:#ffffff; border:1px solid #86efac; color:#15803d; border-radius:6px; cursor:pointer;">
 
-              Apps Script 사용법 ↗
+              시트 연결 코드(Apps Script) 사용법 ↗
 
             </button>
 
@@ -8010,13 +8055,31 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
         <li>
 
+          <button type="button" class="sidebar-nav-item" data-open="dashboard">
+
+            <span class="sidebar-nav-badge">📊</span>
+
+            <div class="sidebar-nav-content">
+
+              <strong class="sidebar-nav-title">대시보드(완성도 점검)</strong>
+
+              <span class="sidebar-nav-desc">학생별로 무엇이 비었는지 한눈에 보기</span>
+
+            </div>
+
+          </button>
+
+        </li>
+
+        <li>
+
           <button type="button" class="sidebar-nav-item is-active" data-open="sheet">
 
             <span class="sidebar-nav-badge">1</span>
 
             <div class="sidebar-nav-content">
 
-              <strong class="sidebar-nav-title">기록·시트 동기화 Hub</strong>
+              <strong class="sidebar-nav-title">기록·시트 동기화</strong>
 
               <span class="sidebar-nav-desc">30명 관계형 명부 및 구글 시트 1:1 동기화</span>
 

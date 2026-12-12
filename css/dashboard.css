@@ -1,0 +1,103 @@
+/* 📊 대시보드(완성도 점검) · 학생 표시 배너 · 체험 표시 */
+
+.nh-dash-notice {
+  background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 12px;
+  padding: 12px 16px; margin: 0 0 14px; font-size: 14px; color: #78350f; line-height: 1.6;
+}
+.nh-dash-notice b { color: #92400e; }
+
+.nh-dash-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px;
+}
+.nh-dash-count { font-size: 14px; color: #334155; font-weight: 700; margin-right: auto; }
+.nh-dash-count .bad { color: #dc2626; }
+.nh-dash-search {
+  min-width: 200px; flex: 0 1 260px; padding: 8px 12px; font-size: 14px;
+  border: 1.5px solid #cbd5e1; border-radius: 8px; background: #fff;
+}
+.nh-dash-search:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.nh-dash-seg { display: inline-flex; border: 1.5px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
+.nh-dash-seg button {
+  border: 0; background: #fff; padding: 7px 11px; font-size: 13px; font-weight: 700; color: #334155; cursor: pointer;
+}
+.nh-dash-seg button + button { border-left: 1px solid #e2e8f0; }
+.nh-dash-seg button.on { background: #2563eb; color: #fff; }
+.nh-dash-sort { font-size: 13px; font-weight: 700; color: #334155; display: inline-flex; align-items: center; gap: 6px; }
+.nh-dash-sort select { padding: 6px 8px; border: 1.5px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff; }
+
+/* 표 안쪽 스크롤 없이 페이지와 함께 내려갑니다 (가로가 좁을 때만 좌우 스크롤) */
+.nh-dash-tablewrap { overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+.nh-dash-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.nh-dash-table thead th {
+  position: sticky; top: 0; background: #f1f5f9; border-bottom: 1.5px solid #cbd5e1;
+  padding: 9px 10px; font-weight: 800; color: #0f172a; white-space: nowrap; z-index: 1;
+}
+.nh-dash-table th.ref, .nh-dash-table td.ref { background: #f8fafc; color: #64748b; }
+.nh-th-sub { font-size: 11px; font-weight: 600; color: #64748b; }
+.nh-dash-table td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+.nh-dash-table td.b { font-weight: 700; color: #0f172a; }
+.nh-dash-table td.muted { color: #475569; }
+.nh-dash-table td.c { text-align: center; }
+.nh-dash-table td.nowrap { white-space: nowrap; }
+.nh-dash-row { cursor: pointer; }
+.nh-dash-row:hover td { background: #eff6ff; }
+.nh-dash-row:focus { outline: 2px solid #2563eb; outline-offset: -2px; }
+.nh-dash-row.is-last td { background: #fef9c3; }
+.nh-dash-empty { text-align: center; padding: 22px !important; color: #64748b; }
+.nh-sub { font-size: 11px; color: #64748b; margin-top: 2px; white-space: nowrap; }
+
+.nh-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-weight: 800; font-size: 12px; }
+.nh-tag.ok { background: #dcfce7; color: #15803d; }
+.nh-tag.wait { background: #e0f2fe; color: #0369a1; }
+.nh-tag.bad { background: #fee2e2; color: #b91c1c; }
+.nh-status { display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 12px; line-height: 1.5; }
+.nh-status.ok { background: #dcfce7; color: #15803d; }
+.nh-status.bad { background: #fee2e2; color: #b91c1c; }
+
+.nh-dash-help { margin-top: 16px; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 12px 16px; }
+.nh-dash-help summary { cursor: pointer; font-size: 15px; font-weight: 800; color: #0f172a; }
+.nh-dash-help h4 { margin: 14px 0 6px; font-size: 14px; color: #1e3a8a; }
+.nh-dash-help ul, .nh-dash-help dl { margin: 0; padding-left: 18px; font-size: 13.5px; color: #334155; line-height: 1.7; }
+.nh-dash-help dl { padding-left: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+.nh-dash-help dt { font-weight: 800; color: #0f172a; }
+.nh-dash-help dd { margin: 0; }
+
+.nh-dash-moved {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  background: #eff6ff; border: 1.5px solid #93c5fd; border-radius: 12px; padding: 12px 16px; margin-bottom: 18px;
+  font-size: 14px; color: #1e3a8a; font-weight: 700;
+}
+.nh-dash-moved button {
+  background: #2563eb; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 800; cursor: pointer;
+}
+
+/* 고른 학생을 크게 보여 주는 배너 (생기부 초안·진학상담) */
+.nh-student-banner {
+  background: #eef2ff; border: 2px solid #6366f1; border-radius: 14px; padding: 14px 18px; margin: 0 0 16px;
+}
+.nh-student-banner.is-error { background: #fef2f2; border-color: #ef4444; }
+.nh-sb-main { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.nh-sb-kicker { display: inline-block; font-size: 12px; font-weight: 800; color: #4338ca; background: #e0e7ff; padding: 2px 9px; border-radius: 999px; }
+.nh-student-banner.is-error .nh-sb-kicker { color: #b91c1c; background: #fee2e2; }
+.nh-sb-name { font-size: 24px; font-weight: 900; color: #0f172a; margin-top: 4px; letter-spacing: -0.01em; }
+.nh-student-banner.is-error .nh-sb-name { font-size: 16px; color: #991b1b; }
+.nh-sb-meta { font-size: 13.5px; color: #475569; margin-top: 2px; }
+.nh-sb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.nh-back-btn { background: #1e293b; color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.nh-plain-btn { background: #fff; color: #334155; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.nh-sb-susi { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 14px; font-size: 13px; color: #334155; }
+.nh-sb-susi .bad, .nh-sb-hint.bad { color: #b91c1c; }
+.nh-sb-hint { margin: 8px 0 0; font-size: 12.5px; color: #475569; }
+
+/* 가상 데이터 체험 중 표시 (항상 보이는 띠) */
+#nhDemoRibbon {
+  position: fixed; left: 16px; bottom: 16px; z-index: 9000;
+  display: flex; align-items: center; gap: 10px;
+  background: #7c2d12; color: #fff; padding: 10px 12px 10px 16px; border-radius: 999px;
+  font-size: 13.5px; font-weight: 800; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+}
+#nhDemoRibbon button { background: #fff; color: #7c2d12; border: 0; border-radius: 999px; padding: 5px 12px; font-weight: 800; cursor: pointer; }
+@media (max-width: 600px) {
+  #nhDemoRibbon { left: 8px; right: 8px; bottom: 8px; border-radius: 12px; justify-content: space-between; }
+  .nh-sb-name { font-size: 20px; }
+}

@@ -247,173 +247,318 @@
       this.downloadMasterExcel();
     },
 
-    // 실시간 관계형 시트 구성 미리보기 렌더링
-    renderLiveRelationalPreview(containerId = 'liveSheetPreviewBox', mode = 'master', filterStatus = 'all') {
-      const box = document.getElementById(containerId);
-      if (!box) return;
+    // ── 📊 대시보드(완성도 점검) ──
+    // 판정 기준은 구글 시트 1_대시보드의 [종합 점검] 수식과 같습니다.
+    //  완비 = 명렬표 완료 + 창체·행특 [완료]/[대기] + 대입상담 [완료] + 수업관찰 1건 이상
+    //  상담기록·출결·칭찬 건수는 참고용이며 완비 판정에 들어가지 않습니다.
+    DASH_STATE_KEY: 'nh_dash_view_v1',
 
-      const nbRaw = localStorage.getItem('swk_mobile_notebook_data');
-      const nbMap = nbRaw ? JSON.parse(nbRaw) : {};
+    _esc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    },
 
-      const rows = RELATIONAL_STUDENTS.map((s, idx) => {
+    _bytes(txt) {
+      let b = 0;
+      const t = String(txt || '');
+      for (let i = 0; i < t.length; i++) {
+        const code = t.charCodeAt(i);
+        if (code === 10) b += 2; else if (code <= 127) b += 1; else b += 3;
+      }
+      return b;
+    },
+
+    getDashState() {
+      try {
+        const st = JSON.parse(localStorage.getItem(this.DASH_STATE_KEY) || '{}');
+        return { q: st.q || '', filter: st.filter || 'all', sort: st.sort || 'id', last: st.last || '' };
+      } catch (e) {
+        return { q: '', filter: 'all', sort: 'id', last: '' };
+      }
+    },
+
+    setDashState(patch) {
+      const st = Object.assign(this.getDashState(), patch || {});
+      try { localStorage.setItem(this.DASH_STATE_KEY, JSON.stringify(st)); } catch (e) {}
+      return st;
+    },
+
+    // 예시 학생 30명의 기록 상태 (사용법 연습용 가상 데이터)
+    _sampleRecord(s, idx) {
+      const empty = idx >= 25;            // 20126~20130: 아직 아무것도 입력하지 않은 학생
+      const rec = {
+        rosterOk: true,
+        memoFilled: empty ? 0 : 4,         // 창체·행특 메모 4칸(자율·동아리·진로·행동특성)
+        draftBytes: empty ? 0 : 1180 + (idx * 7) % 260,
+        susiFilled: empty ? 0 : 6,         // 수시 1~6지망 입력 칸 수
+        gradeOk: !empty,
+        opinionOk: !empty,
+        obs: empty ? 0 : (idx < 6 ? 3 : 2),
+        counselCnt: empty ? 0 : (idx < 6 ? 2 : (idx % 3 === 0 ? 0 : 1)),
+        attendCnt: empty ? 0 : 3 + (idx % 4)
+      };
+      if (idx === 22) rec.susiFilled = 4;   // 20123: 수시 지망 4칸만 입력
+      if (idx === 23) rec.memoFilled = 3;   // 20124: 창체 메모 1칸 비어 있음
+      if (idx === 24) { rec.draftBytes = 0; rec.opinionOk = false; } // 20125: 행특 초안 대기 + 상담 종합의견 없음
+      return rec;
+    },
+
+    buildDashboardRows() {
+      let nbMap = {};
+      try { nbMap = JSON.parse(localStorage.getItem('swk_mobile_notebook_data') || '{}') || {}; } catch (e) { nbMap = {}; }
+
+      return RELATIONAL_STUDENTS.map((s, idx) => {
+        const rec = this._sampleRecord(s, idx);
         const nb = nbMap['1_' + s.id] || {};
-        const hasChangche = idx < 22;
-        const hasCounsel = idx < 24;
-        const hasSubObs = idx < 25 || !!(nb.memo && nb.memo.trim());
-        const obsText = (nb.memo && nb.memo.trim()) ? nb.memo : (idx < 25 ? s.obsSub : '');
+        const nbMemo = (nb.memo && String(nb.memo).trim()) ? String(nb.memo).trim() : '';
+        const obs = rec.obs + (nbMemo ? 1 : 0);
 
-        let missing = [];
-        if (!hasChangche) missing.push('창체·행특');
-        if (!hasCounsel) missing.push('수시 6지망');
-        if (idx >= 6) missing.push('상담기록');
-        if (!hasSubObs) missing.push('수업관찰');
+        // ② 창체·행특 (시트 3_창체_행특 [점검 상태]와 같은 순서)
+        let changche;
+        if (rec.memoFilled < 4) changche = { ok: false, label: '미입력', detail: '메모 ' + (4 - rec.memoFilled) + '칸 비어 있음' };
+        else if (!rec.draftBytes) changche = { ok: true, wait: true, label: '대기', detail: '행특 초안 미작성' };
+        else if (rec.draftBytes > 1500) changche = { ok: false, label: '초과', detail: rec.draftBytes + 'B (1500B 초과)' };
+        else changche = { ok: true, label: '완료', detail: rec.draftBytes + 'B' };
 
-        const isComplete = missing.length === 0;
+        // ③ 대입상담 (시트 4_대입상담 [점검 상태]와 같은 순서)
+        let counsel;
+        if (!rec.gradeOk && rec.susiFilled === 0) counsel = { ok: false, label: '미입력', detail: '내신·수시 지망 0/6' };
+        else if (!rec.gradeOk) counsel = { ok: false, label: '보완', detail: '내신 미입력' };
+        else if (rec.susiFilled < 6) counsel = { ok: false, label: '보완', detail: '수시 지망 ' + rec.susiFilled + '/6' };
+        else if (!rec.opinionOk) counsel = { ok: false, label: '보완', detail: '상담 종합의견 없음' };
+        else counsel = { ok: true, label: '완료', detail: '수시 지망 6/6' };
+
+        const missing = [];
+        if (!rec.rosterOk) missing.push('명렬표');
+        if (!changche.ok) missing.push('창체·행특(' + changche.detail + ')');
+        if (!counsel.ok) missing.push('대입상담(' + counsel.detail + ')');
+        if (obs < 1) missing.push('수업관찰 0건');
+
+        const existing = obs > 0 ? (nbMemo || s.obsSub || '') : '';
 
         return {
-          id: s.id,
-          name: s.name,
-          gen: s.gen,
-          track: s.track,
-          major: s.major,
-          g5: s.g5,
-          mock: s.mock,
-          hasChangche,
-          hasCounsel,
-          hasSubObs,
-          obsText,
-          missing,
-          isComplete
+          id: String(s.id), name: s.name, major: s.major, track: s.track,
+          g5: s.g5, mock: s.mock,
+          susi: [s.u1, s.u2, s.u3, s.u4, s.u5, s.u6].slice(0, rec.susiFilled),
+          changche, counsel, obs,
+          counselCnt: rec.counselCnt, attendCnt: rec.attendCnt,
+          missing, isComplete: missing.length === 0,
+          existing, existingBytes: this._bytes(existing)
         };
       });
+    },
 
-      const filtered = rows.filter(r => {
-        if (filterStatus === 'complete') return r.isComplete;
-        if (filterStatus === 'missing') return !r.isComplete;
-        return true;
-      });
+    findDashboardRow(studentId) {
+      return this.buildDashboardRows().find(r => r.id === String(studentId)) || null;
+    },
 
+    // containerId 이외 인자는 하위 호환용 (filterStatus를 주면 그 값을 저장)
+    renderLiveRelationalPreview(containerId = 'liveSheetPreviewBox', mode = 'master', filterStatus) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      const self = this;
+      if (filterStatus) this.setDashState({ filter: filterStatus });
+      const st = this.getDashState();
+      const esc = v => this._esc(v);
+      const rows = this.buildDashboardRows();
       const completeCount = rows.filter(r => r.isComplete).length;
       const missingCount = rows.length - completeCount;
 
-      let html = '<div style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">';
-      html += '  <div style="font-size:13px; color:#334155; font-weight:700;">';
-      html += '    총 <strong>' + rows.length + '명</strong> (완비 <strong>' + completeCount + '명</strong> / 보완필요 <strong style="color:#dc2626;">' + missingCount + '명</strong>)';
+      const q = st.q.trim().toLowerCase();
+      let list = rows.filter(r => {
+        if (st.filter === 'complete' && !r.isComplete) return false;
+        if (st.filter === 'missing' && r.isComplete) return false;
+        if (q && !(r.name.toLowerCase().includes(q) || r.id.includes(q))) return false;
+        return true;
+      });
+      if (st.sort === 'lack') {
+        const score = r => r.missing.length * 100 - r.obs - r.counselCnt;
+        list = list.slice().sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
+      }
+
+      const okTag = t => '<span class="nh-tag ok">' + esc(t) + '</span>';
+      const badTag = t => '<span class="nh-tag bad">' + esc(t) + '</span>';
+      const waitTag = t => '<span class="nh-tag wait">' + esc(t) + '</span>';
+      const stateCell = (c) => {
+        const tag = c.ok ? (c.wait ? waitTag(c.label) : okTag(c.label)) : badTag(c.label);
+        return tag + '<div class="nh-sub">' + esc(c.detail) + '</div>';
+      };
+
+      let html = '';
+      html += '<div class="nh-dash-toolbar">';
+      html += '  <div class="nh-dash-count">예시 학생 <strong>' + rows.length + '명</strong> · 완비 <strong>' + completeCount + '명</strong> · 보완 필요 <strong class="bad">' + missingCount + '명</strong></div>';
+      html += '  <input type="search" class="nh-dash-search" placeholder="이름 또는 학번 검색" value="' + esc(st.q) + '" aria-label="학생 이름 또는 학번 검색">';
+      html += '  <div class="nh-dash-seg" role="group" aria-label="보기">';
+      [['all', '전체 (' + rows.length + ')'], ['missing', '보완 필요만 (' + missingCount + ')'], ['complete', '완비만 (' + completeCount + ')']].forEach(([k, t]) => {
+        html += '<button type="button" data-dash-filter="' + k + '" class="' + (st.filter === k ? 'on' : '') + '">' + t + '</button>';
+      });
       html += '  </div>';
-      html += '  <div style="display:flex; gap:6px;">';
-      html += '    <button type="button" class="btn small" onclick="window.GoogleSheet.renderLiveRelationalPreview(\'' + containerId + '\', \'' + mode + '\', \'all\')" style="padding:4px 8px; font-size:11.5px;' + (filterStatus === 'all' ? 'background:#2563eb; color:#fff;' : 'background:#fff;') + '">전체보기 (' + rows.length + ')</button>';
-      html += '    <button type="button" class="btn small" onclick="window.GoogleSheet.renderLiveRelationalPreview(\'' + containerId + '\', \'' + mode + '\', \'missing\')" style="padding:4px 8px; font-size:11.5px;' + (filterStatus === 'missing' ? 'background:#dc2626; color:#fff;' : 'background:#fff;') + '">보완필요만 (' + missingCount + ')</button>';
-      html += '  </div>';
+      html += '  <label class="nh-dash-sort">정렬 <select aria-label="정렬">';
+      html += '<option value="id"' + (st.sort === 'id' ? ' selected' : '') + '>학번순</option>';
+      html += '<option value="lack"' + (st.sort === 'lack' ? ' selected' : '') + '>부족한 순</option>';
+      html += '  </select></label>';
       html += '</div>';
 
-      html += '<div style="max-height:360px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:8px; background:#fff;">';
-      html += '<table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">';
-      html += '<thead style="position:sticky; top:0; background:#f1f5f9; border-bottom:1.5px solid #cbd5e1; z-index:1;">';
-      html += '  <tr>';
-      html += '    <th style="padding:8px 10px;">학번</th>';
-      html += '    <th style="padding:8px 10px;">성명</th>';
-      html += '    <th style="padding:8px 10px;">희망계열/학과</th>';
-      html += '    <th style="padding:8px 10px; text-align:center;">창체·행특</th>';
-      html += '    <th style="padding:8px 10px; text-align:center;">대입상담</th>';
-      html += '    <th style="padding:8px 10px; text-align:center;">수업관찰</th>';
-      html += '    <th style="padding:8px 10px;">종합상태</th>';
-      html += '    <th style="padding:8px 10px; text-align:center;">작성 이동</th>';
-      html += '  </tr>';
-      html += '</thead><tbody>';
+      html += '<div class="nh-dash-tablewrap"><table class="nh-dash-table">';
+      html += '<thead><tr>';
+      html += '<th>학번</th><th>성명</th><th>희망학과</th>';
+      html += '<th title="자율·동아리·진로·행동특성 메모 4칸 + 행특 초안(1500B 이하)">창체·행특</th>';
+      html += '<th title="내신 + 수시 1~6지망 6칸 + 상담 종합의견">대입상담<br><span class="nh-th-sub">(수시 1~6지망)</span></th>';
+      html += '<th title="1건 이상이면 통과">수업관찰</th>';
+      html += '<th class="ref" title="참고용 건수. 완비 판정에는 들어가지 않습니다.">상담기록<br><span class="nh-th-sub">참고</span></th>';
+      html += '<th class="ref" title="참고용 건수. 완비 판정에는 들어가지 않습니다.">출결·칭찬<br><span class="nh-th-sub">참고</span></th>';
+      html += '<th>종합상태</th><th>작성 이동</th>';
+      html += '</tr></thead><tbody>';
 
-      filtered.forEach(r => {
-        html += '<tr style="border-bottom:1px solid #e2e8f0;">';
-        html += '  <td style="padding:7px 10px; font-weight:700;">' + r.id + '</td>';
-        html += '  <td style="padding:7px 10px; font-weight:700;">' + r.name + '</td>';
-        html += '  <td style="padding:7px 10px; color:#475569;">' + r.major + '</td>';
-        html += '  <td style="padding:7px 10px; text-align:center;">' + (r.hasChangche ? '<span style="color:#16a34a; font-weight:700;">[완료]</span>' : '<span style="color:#dc2626; font-weight:700;">[미입력]</span>') + '</td>';
-        html += '  <td style="padding:7px 10px; text-align:center;">' + (r.hasCounsel ? '<span style="color:#16a34a; font-weight:700;">[완료]</span>' : '<span style="color:#dc2626; font-weight:700;">[미입력]</span>') + '</td>';
-        html += '  <td style="padding:7px 10px; text-align:center;">' + (r.hasSubObs ? '<span style="color:#16a34a; font-weight:700;">[완료]</span>' : '<span style="color:#dc2626; font-weight:700;">[미입력]</span>') + '</td>';
-        html += '  <td style="padding:7px 10px;">';
-        if (r.isComplete) {
-          html += '<span style="background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:4px; font-weight:700; font-size:11px;">[완비] 완비</span>';
-        } else {
-          html += '<span style="background:#fee2e2; color:#b91c1c; padding:2px 8px; border-radius:4px; font-weight:700; font-size:11px;">[보완] ' + r.missing.join(', ') + '</span>';
-        }
-        html += '  </td>';
-        html += '  <td style="padding:7px 10px; text-align:center;">';
-        html += '    <button type="button" class="btn small" onclick="window.GoogleSheet.loadStudentToWorkbench(\'' + r.id + '\')" style="padding:3px 8px; font-size:11px; margin-right:4px;">생기부 초안</button>';
-        html += '    <button type="button" class="btn small" onclick="window.GoogleSheet.loadStudentToCounsel(\'' + r.id + '\')" style="padding:3px 8px; font-size:11px;">진학상담</button>';
-        html += '  </td>';
-        html += '</tr>';
+      if (!list.length) {
+        html += '<tr><td colspan="10" class="nh-dash-empty">조건에 맞는 학생이 없습니다. 검색어를 지우거나 [전체]를 눌러 주세요.</td></tr>';
+      }
+      list.forEach(r => {
+        const sel = (st.last === r.id) ? ' is-last' : '';
+        html += '<tr class="nh-dash-row' + sel + '" data-stu="' + esc(r.id) + '" tabindex="0" title="이 줄을 누르면 ' + esc(r.name) + ' 학생의 생기부 초안 화면으로 갑니다">';
+        html += '<td class="b">' + esc(r.id) + '</td>';
+        html += '<td class="b">' + esc(r.name) + '</td>';
+        html += '<td class="muted">' + esc(r.major) + '</td>';
+        html += '<td class="c">' + stateCell(r.changche) + '</td>';
+        html += '<td class="c">' + stateCell(r.counsel) + '</td>';
+        html += '<td class="c">' + (r.obs > 0 ? okTag(r.obs + '건') : badTag('0건')) + '</td>';
+        html += '<td class="c ref">' + r.counselCnt + '건</td>';
+        html += '<td class="c ref">' + r.attendCnt + '건</td>';
+        html += '<td>' + (r.isComplete ? '<span class="nh-status ok">[완비]</span>' : '<span class="nh-status bad">[보완] ' + esc(r.missing.join(', ')) + '</span>') + '</td>';
+        html += '<td class="c nowrap">';
+        html += '<button type="button" class="btn small" data-dash-go="draft" data-stu="' + esc(r.id) + '">생기부 초안</button> ';
+        html += '<button type="button" class="btn small" data-dash-go="counsel" data-stu="' + esc(r.id) + '">진학상담</button>';
+        html += '</td></tr>';
       });
-
       html += '</tbody></table></div>';
+
       box.innerHTML = html;
+
+      const search = box.querySelector('.nh-dash-search');
+      if (search) {
+        search.addEventListener('input', () => {
+          self.setDashState({ q: search.value });
+          const pos = search.selectionStart;
+          self.renderLiveRelationalPreview(containerId, mode);
+          const again = document.getElementById(containerId).querySelector('.nh-dash-search');
+          if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+        });
+      }
+      box.querySelectorAll('[data-dash-filter]').forEach(b => b.addEventListener('click', () => {
+        self.setDashState({ filter: b.dataset.dashFilter });
+        self.renderLiveRelationalPreview(containerId, mode);
+      }));
+      const sortSel = box.querySelector('.nh-dash-sort select');
+      if (sortSel) sortSel.addEventListener('change', () => {
+        self.setDashState({ sort: sortSel.value });
+        self.renderLiveRelationalPreview(containerId, mode);
+      });
+      box.querySelectorAll('[data-dash-go]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (b.dataset.dashGo === 'counsel') self.loadStudentToCounsel(b.dataset.stu);
+        else self.loadStudentToWorkbench(b.dataset.stu);
+      }));
+      box.querySelectorAll('tr.nh-dash-row').forEach(tr => {
+        tr.addEventListener('click', () => self.loadStudentToWorkbench(tr.dataset.stu));
+        tr.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); self.loadStudentToWorkbench(tr.dataset.stu); }
+        });
+      });
+    },
+
+    _closeSheetModal() {
+      const modal = document.getElementById('sheetSyncModal');
+      if (modal && modal.open && modal.close) modal.close();
+    },
+
+    _failHandoff(where) {
+      const msg = '[오류] 고른 학생 정보를 ' + where + ' 화면으로 넘기지 못했습니다. 대시보드에서 학생을 다시 골라 주세요. 같은 일이 반복되면 새로고침(F5) 후 다시 시도해 주세요.';
+      alert(msg);
     },
 
     loadStudentToWorkbench(studentId) {
-      const s = RELATIONAL_STUDENTS.find(it => String(it.id) === String(studentId));
-      if (!s) return;
-
-      if (typeof window.openPanel === 'function') {
-        window.openPanel('panel-student-record');
-      }
-
-      if (typeof window.loadStudentIntoDraft === 'function') {
-        window.loadStudentIntoDraft({
-          id: s.id,
-          name: s.name,
-          gen: s.gen,
-          track: s.track,
-          major: s.major,
-          g5: s.g5,
-          mock: s.mock,
-          memo: s.obsSub || s.memoCareer || s.memoClub || s.memoAuto
-        });
-        return;
-      }
-
-      const nameEl = document.getElementById('studentName') || document.getElementById('inName');
-      const memoEl = document.getElementById('studentMemo') || document.getElementById('txtObservation');
-      const clsEl = document.getElementById('studentClass') || document.getElementById('inClass');
-      const numEl = document.getElementById('studentNumber') || document.getElementById('inNumber');
-
-      if (nameEl) {
-        nameEl.value = s.name;
-        nameEl.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      if (memoEl) {
-        memoEl.value = s.obsSub || s.memoCareer || s.memoClub || s.memoAuto;
-        memoEl.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      if (clsEl) {
-        clsEl.value = '1';
-        clsEl.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-      if (numEl) {
-        numEl.value = String(Number(String(s.id).slice(-2)));
-        numEl.dispatchEvent(new Event('input', { bubbles: true }));
-      }
+      const r = this.findDashboardRow(studentId);
+      if (!r || !r.id || !r.name) { this._failHandoff('생기부 초안'); return; }
+      if (typeof window.loadStudentIntoDraft !== 'function') { this._failHandoff('생기부 초안'); return; }
+      this.setDashState({ last: r.id });
+      this._closeSheetModal();
+      window.loadStudentIntoDraft({
+        stuNumber: r.id,
+        stuName: r.name,
+        stuMajor: r.major,
+        subject: '',
+        targetUni1: r.susi[0] || '',
+        targetUni2: r.susi[1] || '',
+        targetUni3: r.susi[2] || '',
+        mockExam: r.mock,
+        existingSetuk: r.existing,
+        fromDashboard: true,
+        missing: r.missing
+      });
     },
 
     loadStudentToCounsel(studentId) {
-      const s = RELATIONAL_STUDENTS.find(it => String(it.id) === String(studentId));
-      if (!s) return;
+      const r = this.findDashboardRow(studentId);
+      if (!r || !r.id || !r.name) { this._failHandoff('진학상담'); return; }
+      if (typeof window.openCounselSubTab !== 'function') { this._failHandoff('진학상담'); return; }
+      this.setDashState({ last: r.id });
+      this._closeSheetModal();
+      try { sessionStorage.setItem('nh_counsel_student', JSON.stringify(r)); } catch (e) {}
 
-      if (typeof window.openCounselSubTab === 'function') {
-        window.openCounselSubTab('student-card');
+      window.openCounselSubTab('finder');
+
+      // 학생 내신(5등급제)으로 [성적으로 대학 찾기] 바로 조회
+      const m5 = document.getElementById('modeGrade5');
+      if (m5 && !m5.classList.contains('on')) m5.click();
+      const g = document.getElementById('counselGradeInput');
+      if (g && r.g5) {
+        g.value = Number(r.g5).toFixed(2);
+        g.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      if (typeof window.openPanel === 'function') {
-        window.openPanel('panel-counsel');
+      this.renderCounselStudentBanner(r);
+    },
+
+    renderCounselStudentBanner(r) {
+      const panel = document.getElementById('panel-counsel');
+      if (!panel) return;
+      let ban = document.getElementById('nhCounselStudentBanner');
+      if (!ban) {
+        ban = document.createElement('div');
+        ban.id = 'nhCounselStudentBanner';
+        ban.className = 'nh-student-banner';
+        const head = panel.querySelector('.op-panel-compact-header');
+        if (head && head.nextSibling) head.parentNode.insertBefore(ban, head.nextSibling);
+        else panel.insertBefore(ban, panel.firstChild);
       }
+      if (!r) { ban.remove(); return; }
+      const esc = v => this._esc(v);
+      const susi = r.susi.length
+        ? r.susi.map((u, i) => '<li><b>' + (i + 1) + '지망</b> ' + esc(u) + '</li>').join('')
+        : '<li class="bad">수시 지망이 아직 입력되지 않았습니다.</li>';
+      ban.innerHTML =
+        '<div class="nh-sb-main">' +
+        '  <div><span class="nh-sb-kicker">진학상담 중인 학생</span>' +
+        '  <div class="nh-sb-name">' + esc(r.id) + ' ' + esc(r.name) + '</div>' +
+        '  <div class="nh-sb-meta">희망 ' + esc(r.major) + ' · 내신(5등급제) ' + esc(r.g5) + ' · 모의고사 ' + esc(r.mock) + '</div></div>' +
+        '  <div class="nh-sb-actions"><button type="button" class="nh-back-btn" data-nh-back>← 대시보드로 돌아가기</button>' +
+        '  <button type="button" class="nh-plain-btn" data-nh-clear>학생 선택 해제</button></div>' +
+        '</div>' +
+        '<ul class="nh-sb-susi">' + susi + '</ul>' +
+        '<p class="nh-sb-hint">아래 [성적으로 대학 찾기]에 이 학생의 내신이 들어가 있습니다. 다른 메뉴는 위쪽 탭에서 고르세요.</p>';
+      ban.querySelector('[data-nh-back]').addEventListener('click', () => window.GoogleSheet.backToDashboard());
+      ban.querySelector('[data-nh-clear]').addEventListener('click', () => {
+        try { sessionStorage.removeItem('nh_counsel_student'); } catch (e) {}
+        ban.remove();
+      });
+    },
 
-      const nameEl = document.getElementById('csStudentName');
-      const trackEl = document.getElementById('csStudentTrack');
-      const majorEl = document.getElementById('csTargetMajor');
-      const g5El = document.getElementById('csGpa5');
-      const mockEl = document.getElementById('csMockSummary');
-
-      if (nameEl) { nameEl.value = s.name; nameEl.dispatchEvent(new Event('input', { bubbles: true })); }
-      if (trackEl) { trackEl.value = s.track; trackEl.dispatchEvent(new Event('change', { bubbles: true })); }
-      if (majorEl) { majorEl.value = s.major; majorEl.dispatchEvent(new Event('input', { bubbles: true })); }
-      if (g5El) { g5El.value = s.g5; g5El.dispatchEvent(new Event('input', { bubbles: true })); }
-      if (mockEl) { mockEl.value = s.mock; mockEl.dispatchEvent(new Event('input', { bubbles: true })); }
+    backToDashboard() {
+      if (typeof window.openPanel === 'function') window.openPanel('dashboard', true);
+      const last = this.getDashState().last;
+      if (!last) return;
+      setTimeout(() => {
+        const tr = document.querySelector('#liveSheetPreviewBox tr[data-stu="' + last + '"]');
+        if (tr) tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
     },
 
     openModal() {
@@ -453,8 +598,12 @@
 
     initUI() {
       this.updateStatusBadge();
-      this.renderLiveRelationalPreview('liveSheetPreviewBox', 'master', 'all');
-      this.renderLiveRelationalPreview('liveSheetPreviewBoxModal', 'master', 'all');
+      this.renderLiveRelationalPreview('liveSheetPreviewBox', 'master');
+      this.renderLiveRelationalPreview('liveSheetPreviewBoxModal', 'master');
+      try {
+        const cs = JSON.parse(sessionStorage.getItem('nh_counsel_student') || 'null');
+        if (cs && cs.id && cs.name) this.renderCounselStudentBanner(cs);
+      } catch (e) {}
 
       ['btn-sheet-sync', 'heroBtnGoogleSync', 'btnCounselOpenSheetModal'].forEach(id => {
         const btn = document.getElementById(id);

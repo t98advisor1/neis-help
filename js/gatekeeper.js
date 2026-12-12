@@ -158,18 +158,19 @@
         const toast = document.createElement('div');
         toast.className = 'gk-demo-toast';
         toast.style.cssText = 'position:fixed; bottom:28px; left:50%; transform:translateX(-50%); background:#0f172a; color:#ffffff; padding:12px 24px; border-radius:999px; font-size:13px; font-weight:700; z-index:99999; box-shadow:0 8px 30px rgba(0,0,0,0.5); border:1px solid #38bdf8; display:flex; align-items:center; gap:8px;';
-        toast.innerHTML = '<span>[체험]</span> <span><strong>1회 둘러보기 모드</strong>로 입장했습니다. (계정: ' + (u.email || '') + ' 시트 기록 완료 · 브라우저 닫거나 새로고침 시 종료)</span>';
+        toast.innerHTML = '<span>[체험]</span> <span><strong>1회 둘러보기 모드</strong>로 입장했습니다. (계정: ' + (u.email || '') + ' 시트 기록 완료 · 이 탭을 닫거나 왼쪽 아래 [체험 끝내기]를 누르면 끝납니다)</span>';
         document.body.appendChild(toast);
         setTimeout(() => toast.remove(), 7000);
       } catch (e) {}
     },
 
     logout() {
+      const wasDemo = !!(this.getAuthUser() || {}).isDemo;
       localStorage.removeItem(AUTH_KEY);
       sessionStorage.removeItem('gk_demo_session');
       this.currentGoogleUser = null;
       this.updateUI();
-      alert('로그아웃되었습니다. 검사 및 AI 세특 작성 기능에 보안 잠금이 적용되었습니다.');
+      alert(wasDemo ? '체험을 끝냈습니다. 계속 쓰시려면 교사 승인(로그인)을 받아 주세요.' : '로그아웃되었습니다. 검사 및 AI 세특 작성 기능에 보안 잠금이 적용되었습니다.');
     },
 
     openModal(tab = 'google') {
@@ -595,6 +596,23 @@
     updateUI() {
       const isAuth = this.isAuthorized();
       const user = this.getAuthUser();
+
+      // 체험(둘러보기) 중이면 화면 왼쪽 아래에 늘 보이는 띠를 띄웁니다.
+      try {
+        let ribbon = document.getElementById('nhDemoRibbon');
+        if (isAuth && user && user.isDemo) {
+          if (!ribbon) {
+            ribbon = document.createElement('div');
+            ribbon.id = 'nhDemoRibbon';
+            ribbon.setAttribute('role', 'status');
+            ribbon.innerHTML = '<span>🧪 가상 데이터 체험 중 · 화면의 학생은 모두 예시입니다</span><button type="button">체험 끝내기</button>';
+            ribbon.querySelector('button').addEventListener('click', () => Gatekeeper.logout());
+            document.body.appendChild(ribbon);
+          }
+        } else if (ribbon) {
+          ribbon.remove();
+        }
+      } catch (e) {}
 
       const badge = document.getElementById('gatekeeperUserBadge');
       if (badge) {

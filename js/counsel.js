@@ -823,6 +823,11 @@
       });
     }
 
+    // 없는 메뉴 이름이 오면 빈 화면 대신 첫 메뉴(대학·전형 검색)를 보여 줍니다.
+    if (!document.getElementById(`counsel-sub-${tab}`)) {
+      tab = "unis";
+      appState.currentSubTab = tab;
+    }
     $$(".counsel-sub-btn").forEach(b => {
       b.classList.toggle("is-active", b.dataset.counselSub === tab);
     });
@@ -2716,29 +2721,62 @@ function NEIS_BYTE(text) {
     bootCounsel();
   }
 
-  // 학생 데이터를 초안 작성기로 불러오기 (선생님 요청 완벽 구현)
-  window.loadStudentIntoDraft = function(target) {
-    let student = null;
-    const list = store.masterRecords();
-    if (typeof target === "string") {
-      student = list.find(s => s.id === target || s.stuNumber === target) || SAMPLE_STUDENTS[0];
-    } else if (target && typeof target === "object") {
-      student = target;
-    } else {
-      student = list[0] || SAMPLE_STUDENTS[0];
-    }
-    if (!student) return;
+  // 학생 데이터를 초안 작성기로 불러오기
+  // 대시보드·학생 선택 창 어디서 와도 같은 모양({stuNumber, stuName ...})으로 받습니다.
+  function nhNormalizeStudent(t) {
+    if (!t || typeof t !== "object") return null;
+    const num = String(t.stuNumber || t.id || "").replace(/^rec_/, "").trim();
+    const name = String(t.stuName || t.name || "").trim();
+    if (!/^\d{4,6}$/.test(num) || !name || name === "undefined") return null;
+    return Object.assign({}, t, { stuNumber: num, stuName: name });
+  }
 
-    // 1. 초안 작성 화면으로 전환
-    if (typeof openPanel === "function") {
-      openPanel("make", true);
-    } else {
-      const btn = document.querySelector('[data-open="make"]');
-      if (btn) btn.click();
+  function nhBytes(txt) {
+    let b = 0;
+    const t = String(txt || "");
+    for (let i = 0; i < t.length; i++) {
+      const code = t.charCodeAt(i);
+      if (code === 10) b += 2; else if (code <= 127) b += 1; else b += 3;
     }
+    return b;
+  }
 
-    // 2. 반/번호 및 과목명 설정
-    if ($("#tagClass") && student.stuNumber) {
+  function nhShowDraftBanner(student, errorMsg) {
+    const panel = document.getElementById("panel-make");
+    if (!panel) return;
+    let ban = document.getElementById("nhDraftStudentBanner");
+    if (!ban) {
+      ban = document.createElement("div");
+      ban.id = "nhDraftStudentBanner";
+      ban.className = "nh-student-banner";
+      const anchor = panel.querySelector(".op-panel-compact-header");
+      if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(ban, anchor.nextSibling);
+      else panel.insertBefore(ban, panel.firstChild);
+    }
+    const back = '<button type="button" class="nh-back-btn" data-nh-back>← 대시보드로 돌아가기</button>';
+    if (errorMsg) {
+      ban.classList.add("is-error");
+      ban.innerHTML = `<div class="nh-sb-main"><div><span class="nh-sb-kicker">학생을 불러오지 못했습니다</span>
+        <div class="nh-sb-name">${escHtml(errorMsg)}</div></div><div class="nh-sb-actions">${back}</div></div>`;
+    } else {
+      ban.classList.remove("is-error");
+      const missing = (student.missing && student.missing.length)
+        ? `<p class="nh-sb-hint bad">대시보드 기준 보완할 곳: ${escHtml(student.missing.join(", "))}</p>` : "";
+      ban.innerHTML = `<div class="nh-sb-main"><div><span class="nh-sb-kicker">지금 작성 중인 학생</span>
+        <div class="nh-sb-name">${escHtml(student.stuNumber)} ${escHtml(student.stuName)}</div>
+        <div class="nh-sb-meta">${escHtml(student.stuMajor || "희망학과 미입력")}</div></div>
+        <div class="nh-sb-actions">${back}</div></div>${missing}`;
+    }
+    const b = ban.querySelector("[data-nh-back]");
+    if (b) b.addEventListener("click", () => {
+      if (window.GoogleSheet && window.GoogleSheet.backToDashboard) window.GoogleSheet.backToDashboard();
+      else if (typeof openPanel === "function") openPanel("dashboard", true);
+    });
+  }
+
+  function nhApplyDraftStudent(student) {
+    // 반/번호 및 과목명 설정
+    if ($("#tagClass") && $("#tagNum") && student.stuNumber) {
       const numStr = String(student.stuNumber);
       if (numStr.length >= 4) {
         $("#tagClass").value = numStr.slice(1, 3).replace(/^0+/, "") || "1";
@@ -2750,51 +2788,110 @@ function NEIS_BYTE(text) {
       if ($("#subjectField")) $("#subjectField").hidden = false;
     }
 
-    // 3. 기존 세특 박스 채움
+    // 기존 세특 박스
+    const existing = String(student.existingSetuk || student.setukMemo || "").trim();
+    const bytes = existing ? nhBytes(existing) : 0;
     const existBox = $("#existingSetukBox");
     const existText = $("#existingSetukText");
     const existBytes = $("#existingSetukBytes");
     if (existBox && existText) {
       existBox.hidden = false;
-      const txt = student.existingSetuk || student.setukMemo || "현재 등록된 세특 초안이 없습니다. 아래에 새로운 관찰 메모를 작성해 주세요.";
-      existText.textContent = txt;
-      if (existBytes) {
-        let b = 0;
-        for (let i = 0; i < txt.length; i++) {
-          const code = txt.charCodeAt(i);
-          if (code === 10) b += 2; else if (code <= 127) b += 1; else b += 3;
-        }
-        existBytes.textContent = `${b} Byte`;
-      }
+      existText.textContent = existing || "아직 입력된 기존 기록이 없습니다. 아래에 새로운 관찰 메모를 작성해 주세요.";
+      if (existBytes) existBytes.textContent = `${bytes} Byte`;
     }
 
-    // 4. 4번 항목: 대입 진학상담 1~6지망 요약 스트립
+    // 대입 목표 요약
     const targetBox = $("#targetUniSummaryBox");
     const targetText = $("#targetUniSummaryText");
     if (targetBox && targetText) {
       targetBox.hidden = false;
       targetText.innerHTML = `
-        <strong>🎯 [${escHtml(student.stuName || '')} 학생 2027 대입 목표 (4번 항목 연동)]:</strong>
-        <span style="color:#0f172a; font-weight:700;">1지망: ${escHtml(student.targetUni1 || '미정')}</span> · 
-        <span>2지망: ${escHtml(student.targetUni2 || '-')}</span> · 
+        <strong>🎯 [${escHtml(student.stuName)} 학생 대입 목표]:</strong>
+        <span style="color:#0f172a; font-weight:700;">1지망: ${escHtml(student.targetUni1 || '미입력')}</span> ·
+        <span>2지망: ${escHtml(student.targetUni2 || '-')}</span> ·
         <span>3지망: ${escHtml(student.targetUni3 || '-')}</span>
         ${student.mockExam ? ` · <span style="color:#2563eb; font-weight:700;">[모의고사 ${escHtml(student.mockExam)}]</span>` : ''}
       `;
     }
 
-    // 5. 상단 스트립 레이블 업데이트
+    // 상단 연동 스트립
     const activeLabel = $("#activeStudentLabel");
     if (activeLabel) {
-      activeLabel.textContent = `${student.stuNumber} ${student.stuName} (${student.subject || '교과'} · ${student.targetUni1 ? student.targetUni1.split(' ')[0] : '대입상담'})`;
+      const goal = student.targetUni1 ? String(student.targetUni1).split(" ")[0] + " 1지망" : "대입 목표 미입력";
+      activeLabel.textContent = `${student.stuNumber} ${student.stuName} (${student.subject || student.stuMajor || "교과"} · ${goal})`;
+      activeLabel.dataset.stu = student.stuNumber;
+    }
+    const badge = $("#activeStudentByteBadge");
+    if (badge) {
+      badge.textContent = bytes ? `기존 기록 ${bytes} Byte` : "기존 기록 없음 (새로 작성)";
+      badge.style.color = bytes ? "#059669" : "#b45309";
+      badge.style.background = bytes ? "#dcfce7" : "#fef3c7";
     }
 
     if ($("#memo")) {
-      $("#memo").placeholder = `[${student.stuName}] 학생의 새로운 추가 수업 활동 사실과 성취 변화를 입력하세요...`;
-      $("#memo").focus();
+      $("#memo").placeholder = `[${student.stuName}] 학생의 새로운 수업 활동 사실과 성취 변화를 입력하세요...`;
+    }
+    nhShowDraftBanner(student);
+  }
+
+  window.loadStudentIntoDraft = function(target) {
+    let raw = null;
+    const list = store.masterRecords();
+    if (typeof target === "string") {
+      raw = list.find(s => s.id === target || s.stuNumber === target) || null;
+    } else if (target && typeof target === "object") {
+      raw = target;
+    } else {
+      raw = list[0] || SAMPLE_STUDENTS[0];
     }
 
-    alert(`✅ [${student.stuName}] 학생의 구글 시트 기존 세특 및 4번 대입 목표가 초안 작성기에 성공적으로 불러와졌습니다!`);
+    // 1. 초안 작성 화면으로 전환
+    if (typeof openPanel === "function") {
+      openPanel("make", true);
+    } else {
+      const btn = document.querySelector('[data-open="make"]');
+      if (btn) btn.click();
+    }
+
+    const student = nhNormalizeStudent(raw);
+    if (!student) {
+      // 다른 학생으로 바꿔치기하지 않고 화면에서 막습니다.
+      nhShowDraftBanner(null, "학번·이름을 넘겨받지 못했습니다. 대시보드에서 학생을 다시 골라 주세요.");
+      const activeLabel = $("#activeStudentLabel");
+      if (activeLabel) { activeLabel.textContent = "학생을 아직 고르지 않았습니다"; activeLabel.removeAttribute("data-stu"); }
+      const badge = $("#activeStudentByteBadge");
+      if (badge) badge.textContent = "-";
+      return false;
+    }
+
+    try {
+      sessionStorage.setItem("nh_active_student", JSON.stringify({
+        stuNumber: student.stuNumber, stuName: student.stuName, stuMajor: student.stuMajor || "",
+        subject: student.subject || "", targetUni1: student.targetUni1 || "", targetUni2: student.targetUni2 || "",
+        targetUni3: student.targetUni3 || "", mockExam: student.mockExam || "",
+        existingSetuk: student.existingSetuk || "", missing: student.missing || []
+      }));
+    } catch (e) {}
+
+    nhApplyDraftStudent(student);
+    const toast = document.getElementById("toast");
+    if (toast) {
+      toast.textContent = `${student.stuNumber} ${student.stuName} 학생을 불러왔습니다.`;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2600);
+    }
+    return true;
   };
+
+  // 새로고침 뒤에도 고른 학생을 그대로 보여 줍니다 (이 탭 안에서만).
+  function nhRestoreDraftStudent() {
+    try {
+      const saved = nhNormalizeStudent(JSON.parse(sessionStorage.getItem("nh_active_student") || "null"));
+      if (saved) nhApplyDraftStudent(saved);
+    } catch (e) {}
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", nhRestoreDraftStudent);
+  else nhRestoreDraftStudent();
 
   // 학생 명렬 모달 렌더링
   window.renderStudentLoaderModal = function() {

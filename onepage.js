@@ -5,8 +5,9 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
-const PANELS = ['sheet', 'check', 'counsel', 'make', 'notebook', 'prompts', 'guide', 'usage'];
+const PANELS = ['dashboard', 'sheet', 'check', 'counsel', 'make', 'notebook', 'prompts', 'guide', 'usage'];
 const STEP_ORDER = [
+  { id: 'dashboard', num: '📊', title: '대시보드(완성도 점검)' },
   { id: 'sheet', num: '①', title: '기록·시트 동기화' },
   { id: 'check', num: '②', title: '생기부 제약 점검' },
   { id: 'counsel', num: '③', title: '2027 대입 진학상담' },
@@ -43,7 +44,7 @@ function updateStepNavUI(id) {
   });
 }
 
-function openPanel(id, scroll) {
+function openPanel(id, scroll, opts) {
   if (!PANELS.includes(id)) return;
   currentPanelId = id;
 
@@ -63,14 +64,21 @@ function openPanel(id, scroll) {
     const f = $('#guide-frame');
     if (f && !f.getAttribute('src')) f.setAttribute('src', f.dataset.src);
   }
-  if (id === 'sheet' && window.GoogleSheet && typeof window.GoogleSheet.renderLiveRelationalPreview === 'function') {
-    window.GoogleSheet.renderLiveRelationalPreview('liveSheetPreviewBox', 'homeroom', 'all');
+  if (id === 'dashboard' && window.GoogleSheet && typeof window.GoogleSheet.renderLiveRelationalPreview === 'function') {
+    // 저장해 둔 검색어·보기·정렬을 그대로 씁니다.
+    window.GoogleSheet.renderLiveRelationalPreview('liveSheetPreviewBox', 'homeroom');
   }
 
   updateStepNavUI(id);
   if (typeof closeAppSidebar === "function") closeAppSidebar();
 
-  try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  // 메뉴를 옮길 때마다 기록을 남겨 브라우저 [뒤로 가기]로 앞 화면에 돌아갈 수 있게 합니다.
+  try {
+    if (location.hash !== '#' + id) {
+      if (opts && opts.replace) history.replaceState(null, '', '#' + id);
+      else history.pushState(null, '', '#' + id);
+    }
+  } catch (e) {}
   if (scroll && workspace) {
     const topY = workspace.getBoundingClientRect().top + window.scrollY - 64;
     window.scrollTo({ top: Math.max(0, topY), behavior: 'smooth' });
@@ -95,8 +103,8 @@ $$('[data-open]').forEach((el) => el.addEventListener('click', (e) => {
 
 function openFromHash() {
   const h = location.hash.slice(1);
-  if (PANELS.includes(h)) openPanel(h, true);
-  else openPanel('make', false);
+  if (PANELS.includes(h)) openPanel(h, true, { replace: true });
+  else openPanel('make', false, { replace: true });
 }
 window.addEventListener('hashchange', openFromHash);
 if (PANELS.includes(location.hash.slice(1))) {
@@ -104,6 +112,23 @@ if (PANELS.includes(location.hash.slice(1))) {
 } else {
   updateStepNavUI('make');
 }
+
+/* ── Esc 키: 열려 있는 설정 패널·안내 창 닫기 ── */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const pop = document.getElementById('headerConfigPopover');
+  if (pop && !pop.hidden) {
+    pop.hidden = true;
+    const b = document.getElementById('btnHeaderConfigMenu');
+    if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); }
+    return;
+  }
+  ['studentLoaderModal', 'gasCarouselModal', 'uniDetailModal', 'draftStepModal'].some((mid) => {
+    const m = document.getElementById(mid);
+    if (m && !m.hidden && m.tagName !== 'DIALOG') { m.hidden = true; return true; }
+    return false;
+  });
+});
 
 /* ── 상단  설정 · 계정 드롭다운 제어 ── */
 const btnConfig = $('#btnHeaderConfigMenu');
