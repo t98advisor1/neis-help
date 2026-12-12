@@ -64,7 +64,7 @@ main{padding:48px 0 120px;min-width:0}
 .part-head h2{font-size:clamp(26px,3.2vw,34px);line-height:1.35;margin:6px 0 10px;letter-spacing:-.02em}
 .part-head p{color:var(--ink2);margin:0;font-size:18px}
 section.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:44px 44px 40px;margin:0 0 36px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
-@media(max-width:640px){section.card{padding:30px 20px 26px;border-radius:18px}body{font-size:17px}}
+@media(max-width:640px){section.card{padding:30px 20px 26px;border-radius:18px}body{font-size:17px}.flow .ft,.fx > b.h{font-size:19px}}
 section.card > h3{font-size:25px;line-height:1.4;margin:0 0 8px;letter-spacing:-.015em}
 section.card > .lead{color:var(--ink2);margin:0 0 28px;font-size:17.5px}
 h4{font-size:19.5px;margin:40px 0 12px;line-height:1.45}
@@ -113,7 +113,7 @@ code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font
 
 /* ===== flow diagrams (HTML/CSS, phone friendly) ===== */
 .flow{background:linear-gradient(180deg,#fbfbf8,#f5f5ef);border:1px solid var(--line);border-radius:20px;padding:30px 26px 26px;margin:30px 0 10px}
-.flow .ft{font-size:14px;font-weight:800;color:var(--brand);letter-spacing:.06em;margin-bottom:18px}
+.flow .ft{font-size:21px;font-weight:900;color:var(--brand);letter-spacing:.01em;line-height:1.4;margin-bottom:20px;padding-bottom:10px;border-bottom:2px solid var(--line)}
 .f-row{display:flex;align-items:stretch;gap:0;flex-wrap:nowrap}
 .f-node{flex:1 1 0;min-width:0;background:#fff;border:2px solid var(--line);border-radius:16px;padding:16px 14px 14px;text-align:center;line-height:1.5;position:relative}
 .f-node .fn{display:inline-flex;width:26px;height:26px;border-radius:50%;align-items:center;justify-content:center;font-size:13px;font-weight:800;background:var(--brand);color:#fff;margin-bottom:6px}
@@ -157,7 +157,7 @@ code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font
 
 /* detailed explanation under each flow */
 .fx{background:#fff;border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:0 16px 16px 0;padding:24px 26px 10px;margin:0 0 34px}
-.fx > b.h{display:block;font-size:17px;margin-bottom:14px;color:var(--brand)}
+.fx > b.h{display:block;font-size:21px;font-weight:900;line-height:1.4;margin-bottom:16px;padding-bottom:10px;border-bottom:2px solid var(--line);color:var(--brand)}
 .fx ol{margin:0;padding-left:0;list-style:none;counter-reset:x}
 .fx ol > li{counter-increment:x;position:relative;padding-left:40px;margin:0 0 18px;font-size:16.5px;line-height:1.85}
 .fx ol > li::before{content:counter(x);position:absolute;left:0;top:2px;width:26px;height:26px;border-radius:8px;background:var(--brand-soft);color:var(--brand);font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center}
