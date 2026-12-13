@@ -665,17 +665,39 @@
       this.bindEvents();
       this.initGoogleAuth();
       this.interceptLockedActions();
-      this.validateSessionWithServer();
+      this.startSessionCheck();
+    },
 
-      // 창 포커스 복귀 시 실시간 승인 취소 여부 검증
-      window.addEventListener('focus', () => {
+    // 승인 취소 여부 확인: 화면이 켜져 있을 때만, 10분에 한 번
+    //  - 다른 탭으로 가거나 창을 내려 두면 멈춥니다.
+    //  - 화면으로 돌아왔을 때 마지막 확인 뒤 10분이 지났으면 한 번 확인합니다.
+    //  (예전에는 30초마다 + 창을 누를 때마다 서버에 물어서, 사용자가 늘면 무료 한도에 빨리 닿았습니다.)
+    startSessionCheck() {
+      const CHECK_MS = 10 * 60 * 1000;
+      let lastCheck = 0;
+      let timer = null;
+      const runCheck = () => {
+        if (document.visibilityState === 'hidden') return;
+        lastCheck = Date.now();
         this.validateSessionWithServer();
+      };
+      const startTimer = () => {
+        if (timer) return;
+        timer = setInterval(runCheck, CHECK_MS);
+      };
+      const stopTimer = () => {
+        if (timer) { clearInterval(timer); timer = null; }
+      };
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          stopTimer();
+        } else {
+          if (Date.now() - lastCheck >= CHECK_MS) runCheck();
+          startTimer();
+        }
       });
-
-      // 30초 주기 백그라운드 세션 유효성 검증
-      setInterval(() => {
-        this.validateSessionWithServer();
-      }, 30000);
+      runCheck();
+      if (document.visibilityState !== 'hidden') startTimer();
     },
 
     interceptLockedActions() {
