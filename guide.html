@@ -2524,6 +2524,11 @@ renderFAQ();
     if(u && !frame.getAttribute('src')){frame.setAttribute('src',frame.dataset.src);}
     try{history.replaceState(null,'',u?'#usage':location.pathname+location.search);}catch(e){}
     window.scrollTo(0,0);
+    if(u && self!==top){
+      // 설명서는 목차·버튼이 화면에 붙어 있으므로, 사용법 탭에서는 바깥 화면 높이만큼만 차지하게 한다.
+      var vh=900; try{vh=Math.max(640,(parent.innerHeight||900)-24);}catch(e){}
+      try{parent.postMessage({type:'guide-height',height:vh},location.origin);}catch(e){}
+    }
   }
   tabs.forEach(function(t){t.addEventListener('click',function(){show(t.dataset.view);});});
   show(location.hash==='#usage'?'usage':'rules');
