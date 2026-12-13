@@ -827,18 +827,18 @@ table.manual-table tr:hover {
       <details class="fold" open>
         <summary>
           <span class="num">2</span>
-          구글 시트 내 비공식 =AI 수식 완전 제거 (100% 표준 수식 보증)
+          AI 초안은 구글 시트 기본 =AI 함수로 (API 키 필요 없음)
           <i></i>
         </summary>
         <div class="fbody">
           <p>
-            시트 셀 안에 <code>=AI_HAENGTEUK()</code>이나 <code>=AI_SETUK()</code> 같은 비공식 함수를 넣으면 
-            할당량 초과나 시트 열람 시 <code>#ERROR!</code>가 발생하는 문제가 있습니다.
+            예전 <code>=AI_HAENGTEUK()</code>, <code>=AI_SETUK()</code> 같은 스크립트 함수는 Gemini API 키가 필요하고
+            할당량 초과 시 <code>#ERROR!</code>가 나서 모두 없앴습니다. 이제 🤖 AI 초안 칸은 구글 시트 기본 <code>=AI(프롬프트칸, 참조칸)</code> 함수를 씁니다.
           </p>
           <div class="tip">
-            <b>표준 수식만 사용:</b> 본 시스템의 표준 서식은 모든 비공식 AI 수식을 완전히 제거하고, 
-            구글 시트와 엑셀 어디서나 100% 작동하는 <code>LENB</code>(바이트 계산), <code>VLOOKUP</code>(학생 매칭), 
-            <code>COUNTIF</code>(출결·칭찬 집계) 표준 수식만 사용합니다.
+            <b>쓰는 방법:</b> 🤖 칸을 선택하고 <b>[생성 및 삽입]</b>을 누르면 초안이 생깁니다. 메모를 고친 뒤에는 <b>[새로고침 및 삽입]</b>을 눌러 주세요.
+            프롬프트는 <code>_스킬지침</code> 탭 D열에 있고, 바이트·학생 매칭·집계는 <code>LENB</code>, <code>VLOOKUP</code>, <code>COUNTIF</code> 같은 표준 수식이 맡습니다.
+            (=AI 함수는 Google AI Pro 등 지원 요금제에서 쓸 수 있습니다)
           </div>
         </div>
       </details>
