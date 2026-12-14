@@ -210,16 +210,52 @@ fileInput.addEventListener('change', () => {
 });
 
 /* 붙여넣기 입력 — 전용 칸에 붙여넣거나, 화면 어디서든 Ctrl+V.
- * 입력칸·설정창·다른 메뉴에서는 평소 붙여넣기를 방해하지 않는다. */
+ * 입력칸·설정창·다른 메뉴에서는 평소 붙여넣기를 방해하지 않는다.
+ *
+ * 2026-12-14 고침: 엑셀(윈도우)에서 칸을 복사하면 클립보드에 글과 함께 '그림(image.png)'도
+ * 담긴다. 크롬은 이 그림을 파일로 넘겨 주는데, 예전에는 파일을 먼저 보고 그림을 엑셀로
+ * 읽으려다 '엑셀 파일이 아닙니다' 로 끝났다 — 붙여넣기가 안 되는 것처럼 보인 원인.
+ * 이제는 글이 있으면 글을 먼저 쓰고, 파일은 엑셀·PDF·CSV·TXT 일 때만 받는다.
+ * 또 붙여넣은 글이 칸에 그대로 보이게 둬서, 무엇을 붙여넣었는지 눈으로 확인할 수 있게 했다. */
 const pasteInput = $('#paste-input');
 const pasteRun = $('#btn-paste-run');
+const PASTE_FILE_RE = /\.(xlsx|xls|csv|pdf|txt)$/i;
+
+function setPasteHint(msg, isError) {
+  const hint = $('#paste-hint');
+  if (!hint) return;
+  hint.classList.toggle('is-error', !!isError);
+  hint.textContent = msg;
+}
+
+/* 클립보드에 글(text/plain)이 없고 웹 표(text/html)만 있을 때를 위한 대비.
+ * 표는 칸을 탭, 행을 줄바꿈으로 바꿔 엑셀에서 복사한 것과 같은 모양으로 만든다. */
+function htmlToPlain(html) {
+  if (!html) return '';
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const rows = doc.querySelectorAll('tr');
+    if (rows.length) {
+      return [...rows].map(tr => [...tr.querySelectorAll('th,td')]
+        .map(c => (c.textContent || '').replace(/\s*\n\s*/g, ' ').trim()).join('\t')).join('\n');
+    }
+    return (doc.body && doc.body.textContent) || '';
+  } catch (e) { return ''; }
+}
+
+function clipboardText(cd) {
+  let text = '';
+  try { text = cd.getData('text/plain') || ''; } catch (e) { text = ''; }
+  if (!text.trim()) { try { text = htmlToPlain(cd.getData('text/html')); } catch (e) { text = ''; } }
+  return text;
+}
+
 if (pasteInput && pasteRun) {
   pasteInput.addEventListener('input', () => { pasteRun.disabled = !pasteInput.value.trim(); });
   pasteRun.addEventListener('click', () => {
     const text = pasteInput.value;
-    pasteInput.value = '';
-    pasteRun.disabled = true;
-    loadPasted(text);
+    if (!text.trim()) return;
+    loadPasted(text);   // 칸은 비우지 않는다 — 무엇을 검사하는지 계속 보이게
   });
 }
 document.addEventListener('paste', (e) => {
@@ -232,11 +268,26 @@ document.addEventListener('paste', (e) => {
   if (panel && panel.classList.contains('hidden')) return;           // '생기부 점검하기' 메뉴에서만
   const cd = e.clipboardData;
   if (!cd) return;
-  if (cd.files && cd.files.length) { e.preventDefault(); loadFiles(cd.files); return; }   // 탐색기에서 복사한 파일
-  const text = cd.getData('text/plain');
-  if (!text || !text.trim()) return;
+
+  // 1) 글이 있으면 글이 먼저다 (엑셀 복사에 딸려 오는 그림은 무시)
+  const text = clipboardText(cd);
+  if (text && text.trim()) {
+    e.preventDefault();
+    if (pasteInput) {
+      pasteInput.value = text;                                         // 붙여넣은 글을 칸에 보여 준다
+      if (pasteRun) pasteRun.disabled = false;
+    }
+    loadPasted(text);
+    return;
+  }
+
+  // 2) 글이 없으면 탐색기에서 복사한 파일 — 읽을 수 있는 종류만
+  const files = [...(cd.files || [])];
+  if (!files.length) return;
   e.preventDefault();
-  loadPasted(text);
+  const usable = files.filter(f => PASTE_FILE_RE.test(f.name || '') || f.type === 'application/pdf');
+  if (usable.length) { loadFiles(usable); return; }
+  setPasteHint('그림으로만 복사되어 읽을 수 없습니다. 엑셀·한글·나이스 화면에서 글자를 드래그해 다시 복사(Ctrl+C)해 주세요.', true);
 });
 
 /* ── 파일 열기 ──────────────────────────────────────────────
@@ -280,6 +331,17 @@ function beginLoad(label, progressText) {
 function loadFiles(fileList) {
   const files = [...fileList];
   if (!files.length) return;
+  // 메모장(.txt)에 모아 둔 생기부 글은 붙여넣기와 같은 길로 읽는다.
+  if (files.every(f => /\.txt$/i.test(f.name || '') || f.type === 'text/plain')) {
+    Promise.all(files.map(readArrayBuffer))
+      .then(bufs => {
+        const text = bufs.map(decodeCsv).join('\n');
+        if (pasteInput) { pasteInput.value = text; if (pasteRun) pasteRun.disabled = !text.trim(); }
+        return loadPasted(text);
+      })
+      .catch(err => setPasteHint('텍스트 파일을 읽지 못했습니다 — ' + ((err && err.message) || err), true));
+    return;
+  }
   const gen = beginLoad(files.length === 1 ? files[0].name : files.length + '개 파일',
     files.length === 1 ? '읽는 중…' : files.length + '개 파일을 읽는 중…');
   readDocs(files, $('#file-info'), gen);
