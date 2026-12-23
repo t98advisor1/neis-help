@@ -186,8 +186,11 @@ function colLetter(n) {
 /* 사람이 알아볼 이름을 못 만들면 엑셀 행 번호라도 정확히 짚어 줘야
  * 결과를 보고 원본을 찾아갈 수 있다. */
 const ID_HEADERS = ['성명', '이름', '학번', '번호', '학년', '반', '학생', '성 명'];
+const isPersonalNo = (header) => /개인번호/.test(String(header || '').replace(/\s/g, ''));
 function looksLikeId(header) {
   const h = String(header || '').replace(/\s/g, '');
+  // 나이스 파일의 '학생개인번호'·'학년도' 는 이름표로 쓰지 않는다 — 개인번호가 결과 화면과 결과 엑셀에 그대로 찍혔다.
+  if (isPersonalNo(h) || h === '학년도') return false;
   return ID_HEADERS.some(k => h.includes(k.replace(/\s/g, ''))) && h.length <= 8;
 }
 
@@ -318,6 +321,7 @@ function parsePasted(raw) {
   while (rows.length && rows[rows.length - 1].every(c => !String(c).trim())) rows.pop();
   return rows;
 }
+window.parsePasted = parsePasted; // 나이스 업로드 파일 화면(js/neis-upload.js)도 같은 방법으로 붙여넣기를 읽는다
 
 /* 붙여넣은 격자 → doc. 가상의 시트 하나짜리 통합문서에 담아 엑셀 파일과 같은 길로 보낸다. */
 function makePastedDoc(grid) {
@@ -702,7 +706,7 @@ function mapRows(doc, di, areaOptions) {
     let firstData = '';
     for (let r = doc.headerRow + 1; r < doc.grid.length; r++) {
       const v = String((doc.grid[r] || [])[col.index] || '').trim();
-      if (v) { firstData = v; break; }
+      if (v) { firstData = isPersonalNo(col.header) ? '(개인번호는 표시하지 않습니다)' : v; break; }
     }
     const limit = col.areaKey ? state.settings.limits[col.areaKey] : null;
     const limitText = col.role !== 'text' ? '—'
