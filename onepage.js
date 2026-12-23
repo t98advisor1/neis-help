@@ -5,11 +5,12 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
-const PANELS = ['dashboard', 'sheet', 'check', 'counsel', 'make', 'notebook', 'prompts', 'guide', 'usage'];
+const PANELS = ['dashboard', 'sheet', 'check', 'neis', 'counsel', 'make', 'notebook', 'prompts', 'guide', 'usage'];
 const STEP_ORDER = [
   { id: 'dashboard', num: '📊', title: '대시보드(완성도 점검)' },
   { id: 'sheet', num: '①', title: '기록·시트 동기화' },
   { id: 'check', num: '②', title: '생기부 제약 점검' },
+  { id: 'neis', num: '📤', title: '나이스 업로드 파일' },
   { id: 'counsel', num: '③', title: '2027 대입 진학상담' },
   { id: 'make', num: '④', title: '생기부 초안 (AI 보조)' },
   { id: 'notebook', num: '⑤', title: '모바일 교무수첩 ↗' },

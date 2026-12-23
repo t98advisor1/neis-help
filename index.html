@@ -36,6 +36,8 @@
 
 <link rel="stylesheet" href="onepage.css?v=20261105c">
 
+<link rel="stylesheet" href="css/neis-upload.css?v=20261223-1">
+
 <script>document.documentElement.classList.add('js')</script>
 
 <style>
@@ -953,6 +955,8 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
     <button type="button" class="op-top-step-btn" data-open="check">② 생기부 제약 점검</button>
 
+    <button type="button" class="op-top-step-btn" data-open="neis">📤 나이스 업로드</button>
+
     <button type="button" class="op-top-step-btn" data-open="counsel">③ 2027 대입 진학상담</button>
 
     <button type="button" class="op-top-step-btn" data-open="make">④ 생기부 초안 (AI 보조)</button>
@@ -1661,6 +1665,8 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
     <button role="tab" data-open="sheet" class="is-active" aria-selected="true">① 기록·시트 동기화</button>
 
     <button role="tab" data-open="check" aria-selected="false">② 생기부 제약 점검</button>
+
+    <button role="tab" data-open="neis" aria-selected="false">📤 나이스 업로드</button>
 
     <button role="tab" data-open="counsel" aria-selected="false" class="op-tab-counsel">③ 2027 대입 진학상담</button>
 
@@ -3105,6 +3111,83 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
     </div>
 
 
+
+    <!-- ── 패널 📤: 나이스 업로드 파일 (js/neis-upload.js) ── -->
+    <div class="op-panel hidden" id="panel-neis" role="tabpanel">
+
+      <div class="op-panel-compact-header">
+        <h2>📤 나이스 업로드 파일 만들기</h2>
+        <span class="op-panel-compact-sub">나이스에서 받은 과목세특 엑셀에 세특만 채워 같은 형식으로 저장합니다</span>
+      </div>
+
+      <section class="card" id="neis-step1">
+        <h2><span class="step-no">1</span> 나이스에서 받은 파일 열기</h2>
+        <p class="nu-lead"><b>학생개인번호와 과목코드는 나이스에만 있는 값</b>이라 이 앱이 만들 수 없습니다. 그래서 나이스에서 받은 파일을 바탕으로 씁니다.</p>
+        <ol class="nu-steps">
+          <li>나이스에 로그인해 <b>성적 → 성적처리 → 과목별세부능력및특기사항</b>으로 갑니다.</li>
+          <li>학년도·학기·과목·강의실을 고르고 <b>조회</b>합니다.</li>
+          <li><b>엑셀 내려받기</b>로 파일을 저장합니다. 개인번호가 이미 들어 있습니다.</li>
+          <li>그 파일을 고치지 말고 아래 칸에 놓습니다.</li>
+        </ol>
+        <p class="hint">학교 권한과 나이스 판에 따라 메뉴와 단추 이름이 조금 다를 수 있습니다.</p>
+        <div id="neis-drop" class="dropzone" role="button" tabindex="0">
+          <p class="dz-main">나이스 과목세특 엑셀을 여기에 끌어다 놓거나 클릭해서 고르세요</p>
+          <p class="dz-sub">파일은 이 컴퓨터를 벗어나지 않고, 개인번호는 화면에 표시하지 않습니다</p>
+          <input type="file" id="neis-file" accept=".xlsx,.xls" hidden>
+        </div>
+        <div id="neis-file-info" class="file-info hidden" role="status"></div>
+      </section>
+
+      <section class="card" id="neis-step2">
+        <h2><span class="step-no">2</span> 써 둔 세특 가져오기</h2>
+        <div class="nu-sources">
+          <button type="button" id="neis-src-sheet">연결한 구글 시트에서 가져오기</button>
+          <button type="button" id="neis-src-file-btn">엑셀 파일에서 가져오기</button>
+          <input type="file" id="neis-src-file" accept=".xlsx,.xls" hidden>
+        </div>
+        <div class="paste-box">
+          <div class="paste-head">
+            <strong>또는 복사해서 붙여넣기</strong>
+            <span><b>학번</b>(20213)이나 <b>반/번호</b>(2/13) 열과 <b>세특</b> 열이 함께 있으면 됩니다. 제목 줄까지 복사하세요. 순서가 달라도 학생을 찾아 넣습니다.</span>
+          </div>
+          <textarea id="neis-paste" rows="3" spellcheck="false" aria-label="세특 붙여넣기" placeholder="여기를 클릭한 뒤 Ctrl+V (Mac: ⌘V)"></textarea>
+        </div>
+        <div id="neis-src-info" class="file-info hidden" role="status"></div>
+      </section>
+
+      <section class="card hidden" id="neis-step3">
+        <h2><span class="step-no">3</span> 확인하고 저장</h2>
+        <ul id="neis-summary" class="nu-summary"></ul>
+        <div class="nu-opts">
+          <label id="neis-overwrite-wrap" class="hidden"><input type="checkbox" id="neis-overwrite"> 나이스에 이미 적힌 글도 새 글로 바꾸기</label>
+          <label id="neis-draft-wrap" class="hidden"><input type="checkbox" id="neis-draft"> 검수본이 비어 있으면 초안을 넣기</label>
+        </div>
+        <div class="actions">
+          <button type="button" id="neis-save" class="primary">나이스 파일에 채워 저장</button>
+          <button type="button" id="neis-copy">세특 열만 복사</button>
+          <span class="hint" id="neis-save-hint" role="status"></span>
+        </div>
+        <div class="table-scroll nu-table">
+          <table>
+            <thead><tr><th>반·번호</th><th>성명</th><th>상태</th><th>바이트</th><th>들어갈 세특</th></tr></thead>
+            <tbody id="neis-rows"></tbody>
+          </table>
+        </div>
+        <h3 class="nu-sub">나이스에 올리기</h3>
+        <ol class="nu-steps">
+          <li>저장한 파일을 <button type="button" class="nu-link" data-open="check">② 생기부 제약 점검</button>에 올려 금지어와 중복 문장을 봅니다.</li>
+          <li>나이스의 같은 화면에서 같은 과목·강의실을 조회하고 <b>엑셀 업로드</b>로 파일을 올립니다.</li>
+          <li>올라온 글을 두세 명 골라 확인한 뒤 <b>저장</b>합니다.</li>
+          <li>개인번호가 든 파일은 다 쓴 뒤 지웁니다.</li>
+        </ol>
+      </section>
+
+      <details class="nu-form">
+        <summary>앱 대신 엑셀에서 직접 붙여 넣고 싶다면</summary>
+        <p>나이스와 같은 11개 열로 만든 양식입니다. 세특을 적어 두고 나이스 파일의 앞 열을 붙여넣으면, 나이스 순서에 맞춰 세특이 나옵니다. 그 열을 나이스 파일에 ‘값만 붙여넣기’ 하세요.</p>
+        <a class="nu-dl" href="assets/neis_setuk_upload_template.xlsx" download="나이스_과목세특_업로드양식.xlsx">나이스 업로드 양식(.xlsx) 받기</a>
+      </details>
+    </div>
 
     <!-- ── 패널 4: AI 프롬프트 · 스킬 (기존 Vercel .card 디자인 통일) ── -->
 
@@ -7226,6 +7309,8 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
 
 <script src="js/mock-class-30.js"></script>
 
+<script src="js/neis-upload.js?v=20261223-1"></script>
+
 <script src="onepage.js"></script>
 
 <script>
@@ -8100,6 +8185,24 @@ body.font-gmarket { font-family: 'GmarketSans', Inter, -apple-system, BlinkMacSy
               <strong class="sidebar-nav-title">생기부 제약 점검</strong>
 
               <span class="sidebar-nav-desc">나이스 바이트·금지어·어미 일괄 정밀 점검</span>
+
+            </div>
+
+          </button>
+
+        </li>
+
+        <li>
+
+          <button type="button" class="sidebar-nav-item" data-open="neis">
+
+            <span class="sidebar-nav-badge">📤</span>
+
+            <div class="sidebar-nav-content">
+
+              <strong class="sidebar-nav-title">나이스 업로드 파일</strong>
+
+              <span class="sidebar-nav-desc">나이스에서 받은 과목세특 엑셀에 세특 채우기</span>
 
             </div>
 
